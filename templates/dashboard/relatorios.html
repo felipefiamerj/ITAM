@@ -27,6 +27,11 @@
       <a class="btn btn-outline-light btn-lg" href="{% url 'compliance_termos_chamados' %}">
         <i class="fa-solid fa-file-signature me-1"></i>Conformidade de termos
       </a>
+      {% if request.user.is_admin %}
+        <a class="btn btn-outline-light btn-lg" href="{% url 'relatorios_agendados' %}">
+          <i class="fa-solid fa-calendar-check me-1"></i>Agendados
+        </a>
+      {% endif %}
     </div>
   </div>
 </section>

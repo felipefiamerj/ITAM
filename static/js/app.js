@@ -18,7 +18,6 @@
   let notificationSocket = null;
   let reconnectTimer = null;
   let manuallyClosed = false;
-  let connectionToastShown = false;
   let unreadCount = readInitialUnreadCount();
 
   const clampPercent = (value) => {
@@ -185,18 +184,6 @@
     return toast;
   }
 
-  function showConnectionToast() {
-    if (connectionToastShown) {
-      return;
-    }
-
-    connectionToastShown = true;
-    buildToast({
-      title: 'Tempo real ativo',
-      message: 'As notificações do sistema vão aparecer sem recarregar a página.',
-    });
-  }
-
   function handleNotificationEvent(payload) {
     if (!payload || !payload.event) {
       return;
@@ -243,7 +230,6 @@
     notificationSocket.addEventListener('open', () => {
       window.clearTimeout(reconnectTimer);
       setDashboardLiveState('connected');
-      showConnectionToast();
     });
 
     notificationSocket.addEventListener('message', (event) => {

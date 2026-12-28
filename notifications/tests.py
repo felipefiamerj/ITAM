@@ -106,7 +106,7 @@ class NotificationServiceTests(TestCase):
         url = mock_post.call_args.args[0]
         payload = mock_post.call_args.kwargs['json']
         self.assertEqual(url, 'https://teams.example/webhook')
-        self.assertIn('FIAME System: Alerta', payload['title'])
+        self.assertIn('ITAM FIAME: Alerta', payload['title'])
         self.assertIn('https://itam.example.com/dashboard/', payload['text'])
 
     @override_settings(

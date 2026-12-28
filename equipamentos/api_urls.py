@@ -165,9 +165,14 @@ def telemetria_ingest_api(request):
     try:
         payload = _json_body(request)
         token = _token_do_request(request, payload)
-        if token:
-            payload['agent_token'] = token
-        resultado = processar_pacote_telemetria(payload, remote_ip=_cliente_ip(request))
+        resultado = processar_pacote_telemetria(
+            payload,
+            remote_ip=_cliente_ip(request),
+            agent_token=token,
+            raw_body=request.body,
+            signature=request.headers.get('X-ITAM-Agent-Signature', ''),
+            request_timestamp=request.headers.get('X-ITAM-Agent-Timestamp', ''),
+        )
     except ValidationError as exc:
         return JsonResponse({'ok': False, 'errors': exc.messages or ['Payload inválido.']}, status=400)
     except PermissionDenied as exc:
@@ -179,8 +184,13 @@ def telemetria_ingest_api(request):
             'agente': resultado['agente'].nome,
             'processados': resultado['processados'],
             'alertas': resultado['alertas'],
+            'inventarios_endpoint': resultado['inventarios_endpoint'],
             'erros': resultado['erros'],
             'stale_minutes': resultado['stale_minutes'],
+            'agent_version': resultado['agent_version'],
+            'expected_agent_version': resultado['expected_agent_version'],
+            'update_pending': resultado['update_pending'],
+            'signed_request': resultado['signed_request'],
         }
     )
 

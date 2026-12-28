@@ -1,6 +1,6 @@
 {
   "BaseUrl": "https://itam.seu-dominio.com",
-  "AgentToken": "cole-o-token-do-agente-aqui",
+  "AgentToken": "token-vinculado-somente-a-este-patrimonio",
   "AssetId": "PATRIMONIO-DO-EQUIPAMENTO",
   "ServiceTag": "",
   "SerialNumber": "",
@@ -8,5 +8,6 @@
   "BatteryWarningPercent": 25,
   "BatteryCriticalPercent": 15,
   "DiskWarningFreePercent": 10,
-  "DiskCriticalFreePercent": 5
+  "DiskCriticalFreePercent": 5,
+  "InventoryIntervalHours": 12
 }

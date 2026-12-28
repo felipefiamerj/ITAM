@@ -297,30 +297,6 @@ h2,
   max-height: 150px;
 }
 
-@media print {
-  body {
-    padding: 0;
-    background: #ffffff;
-  }
-
-  .toolbar {
-    display: none;
-  }
-
-  .sheet {
-    max-width: none;
-    border: 0;
-    border-radius: 0;
-    box-shadow: none;
-  }
-
-  .sheet-header,
-  .service-option.active .service-box {
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
-  }
-}
-
 @media (max-width: 900px) {
   .grid-2,
   .grid-3,
@@ -328,5 +304,231 @@ h2,
   .services,
   .signature {
     grid-template-columns: 1fr;
+  }
+}
+
+@page {
+  size: A4 portrait;
+  margin: 7mm;
+}
+
+@media print {
+  html,
+  body {
+    width: auto;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    background: #ffffff;
+    color: #111827;
+    font-size: 8pt;
+    line-height: 1.22;
+  }
+
+  .toolbar {
+    display: none;
+  }
+
+  .sheet {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: #ffffff;
+    box-shadow: none;
+  }
+
+  .sheet-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4mm;
+    padding: 3mm 3.5mm;
+    border-bottom: 0.6mm solid #134a8b;
+    background: #102f55;
+  }
+
+  .sheet-header h1 {
+    flex: 0 0 auto;
+    font-size: 13pt;
+    line-height: 1;
+  }
+
+  .sheet-header p {
+    margin: 0;
+    font-size: 6.8pt;
+    line-height: 1.15;
+    text-align: right;
+  }
+
+  .sheet-body {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2mm;
+    padding: 2.5mm 0 0;
+  }
+
+  .panel {
+    min-width: 0;
+    margin: 0;
+    padding: 2mm;
+    break-inside: avoid;
+    border: 0.25mm solid #cbd5e1;
+    border-radius: 1mm;
+    background: #ffffff;
+  }
+
+  .panel:nth-of-type(1),
+  .panel:nth-of-type(6) {
+    grid-column: 1 / -1;
+  }
+
+  .section-title {
+    margin: 0 0 1.2mm;
+    padding-bottom: 0.8mm;
+    border-bottom: 0.25mm solid #dbe4ee;
+    color: #134a8b;
+    font-size: 8pt;
+    line-height: 1;
+    letter-spacing: 0;
+  }
+
+  .grid-2,
+  .grid-3,
+  .grid-4 {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.9mm;
+  }
+
+  .field,
+  .digital-signature-box {
+    min-height: 0;
+    padding: 1mm 1.2mm;
+    border: 0.2mm solid #d7dee8;
+    border-radius: 0.7mm;
+    background: #ffffff;
+  }
+
+  .field .label {
+    margin-bottom: 0.3mm;
+    font-size: 5.8pt;
+    line-height: 1;
+    letter-spacing: 0;
+  }
+
+  .field .value {
+    min-height: 0;
+    font-size: 7.2pt;
+    line-height: 1.15;
+  }
+
+  .services {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 1mm;
+  }
+
+  .service-option {
+    gap: 0.8mm;
+    min-width: 0;
+    padding: 1mm 1.2mm;
+    border-radius: 0.7mm;
+    font-size: 6.4pt;
+    line-height: 1.05;
+  }
+
+  .service-box {
+    width: 2.6mm;
+    height: 2.6mm;
+    border-width: 0.35mm;
+    border-radius: 0.4mm;
+  }
+
+  .service-option.active .service-box {
+    box-shadow: inset 0 0 0 0.5mm #ffffff;
+  }
+
+  .items-table {
+    table-layout: fixed;
+    border-radius: 0;
+    font-size: 6.5pt;
+    line-height: 1.14;
+  }
+
+  .items-table th,
+  .items-table td {
+    padding: 1mm 1.1mm;
+    overflow-wrap: anywhere;
+  }
+
+  .items-table th {
+    font-size: 5.8pt;
+    line-height: 1.05;
+    letter-spacing: 0;
+  }
+
+  .terms {
+    padding: 1.2mm 1.5mm;
+    border-radius: 0.7mm;
+    font-size: 6.4pt;
+    line-height: 1.2;
+  }
+
+  .terms p {
+    margin: 0 0 0.8mm;
+  }
+
+  .terms ol {
+    margin: 0 0 0 3mm;
+  }
+
+  .terms li + li {
+    margin-top: 0.35mm;
+  }
+
+  .mt-3 {
+    margin-top: 0.8mm;
+  }
+
+  .hash-value,
+  .small {
+    font-size: 6.2pt;
+    line-height: 1.15;
+  }
+
+  .digital-signature-box {
+    min-height: 9mm;
+    padding: 0.8mm;
+  }
+
+  .digital-signature-box img {
+    max-width: 55mm;
+    max-height: 10mm;
+  }
+
+  .signature {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8mm;
+    margin-top: 1mm;
+    break-inside: avoid;
+  }
+
+  .signature-line {
+    margin-top: 8mm;
+    padding-top: 1mm;
+    font-size: 6.8pt;
+  }
+
+  .sheet-header,
+  .service-option.active,
+  .service-option.active .service-box,
+  .items-table th {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 }

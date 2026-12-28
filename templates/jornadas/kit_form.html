@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}{% if kit.pk %}Editar kit{% else %}Novo kit{% endif %} | {{ app_name }}{% endblock %}
+{% block content %}
+<section class="page-heading mb-4"><div><div class="section-kicker">Padronização</div><h1 class="page-title mb-2">{% if kit.pk %}Editar kit{% else %}Novo kit de equipamentos{% endif %}</h1><p class="page-subtitle mb-0">Os itens serão usados somente em novas jornadas.</p></div><a class="btn btn-outline-secondary" href="{% url 'lista_kits_jornada' %}"><i class="fa-solid fa-arrow-left me-1"></i>Voltar</a></section>
+<form method="post" id="journey-kit-form">
+  {% csrf_token %}
+  <section class="lifecycle-panel mb-4">
+    <div class="lifecycle-panel-head"><div><div class="section-kicker">Identificação</div><h2 class="h5 mb-0">Dados do kit</h2></div>{{ form.ativo }}<label class="form-check-label ms-2" for="{{ form.ativo.id_for_label }}">Kit ativo</label></div>
+    {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+    <div class="row g-3"><div class="col-md-6"><label class="form-label" for="{{ form.nome.id_for_label }}">{{ form.nome.label }}</label>{{ form.nome }}{{ form.nome.errors }}</div><div class="col-md-6"><label class="form-label" for="{{ form.perfil.id_for_label }}">{{ form.perfil.label }}</label>{{ form.perfil }}{{ form.perfil.errors }}</div><div class="col-md-6"><label class="form-label" for="{{ form.site.id_for_label }}">{{ form.site.label }}</label>{{ form.site }}{{ form.site.errors }}</div><div class="col-md-6"><label class="form-label" for="{{ form.setor.id_for_label }}">{{ form.setor.label }}</label>{{ form.setor }}{{ form.setor.errors }}</div><div class="col-12"><label class="form-label" for="{{ form.descricao.id_for_label }}">{{ form.descricao.label }}</label>{{ form.descricao }}{{ form.descricao.errors }}</div></div>
+  </section>
+  <section class="lifecycle-panel mb-4">
+    <div class="lifecycle-panel-head"><div><div class="section-kicker">Composição</div><h2 class="h5 mb-0">Itens do kit</h2></div><button class="btn btn-sm btn-outline-primary" id="add-kit-item" type="button"><i class="fa-solid fa-plus me-1"></i>Adicionar item</button></div>
+    {{ formset.management_form }}
+    {% if formset.non_form_errors %}<div class="alert alert-danger">{{ formset.non_form_errors }}</div>{% endif %}
+    <div class="journey-kit-formset" id="kit-items">
+      {% for item_form in formset %}
+        <div class="journey-kit-form-row" data-kit-row>{{ item_form.id }}<div><label class="form-label">Tipo</label>{{ item_form.tipo_equipamento }}{{ item_form.tipo_equipamento.errors }}</div><div><label class="form-label">Tipo personalizado</label>{{ item_form.tipo_outro }}{{ item_form.tipo_outro.errors }}</div><div><label class="form-label">Quantidade</label>{{ item_form.quantidade }}{{ item_form.quantidade.errors }}</div><div><label class="form-label">Ordem</label>{{ item_form.ordem }}{{ item_form.ordem.errors }}</div><div class="journey-kit-observation"><label class="form-label">Observação</label>{{ item_form.observacao }}{{ item_form.observacao.errors }}</div><div class="journey-kit-checks"><label class="form-check">{{ item_form.obrigatorio }}<span>Obrigatório</span></label>{% if item_form.instance.pk %}<label class="form-check text-danger">{{ item_form.DELETE }}<span>Remover</span></label>{% endif %}</div></div>
+      {% endfor %}
+    </div>
+    <template id="empty-kit-item"><div class="journey-kit-form-row" data-kit-row>{{ formset.empty_form.id }}<div><label class="form-label">Tipo</label>{{ formset.empty_form.tipo_equipamento }}</div><div><label class="form-label">Tipo personalizado</label>{{ formset.empty_form.tipo_outro }}</div><div><label class="form-label">Quantidade</label>{{ formset.empty_form.quantidade }}</div><div><label class="form-label">Ordem</label>{{ formset.empty_form.ordem }}</div><div class="journey-kit-observation"><label class="form-label">Observação</label>{{ formset.empty_form.observacao }}</div><div class="journey-kit-checks"><label class="form-check">{{ formset.empty_form.obrigatorio }}<span>Obrigatório</span></label><button class="btn btn-sm btn-outline-danger" type="button" data-remove-kit-item title="Remover item"><i class="fa-solid fa-trash"></i></button></div></div></template>
+  </section>
+  <div class="d-flex justify-content-end gap-2"><a class="btn btn-outline-secondary" href="{% url 'lista_kits_jornada' %}">Cancelar</a><button class="btn btn-primary" type="submit"><i class="fa-solid fa-floppy-disk me-1"></i>Salvar kit</button></div>
+</form>
+{% endblock %}
+{% block extra_scripts %}
+<script>
+  (() => {
+    const list = document.getElementById('kit-items');
+    const total = document.getElementById('id_itens-TOTAL_FORMS');
+    const template = document.getElementById('empty-kit-item');
+    document.getElementById('add-kit-item')?.addEventListener('click', () => {
+      const index = Number(total.value);
+      list.insertAdjacentHTML('beforeend', template.innerHTML.replaceAll('__prefix__', index));
+      total.value = index + 1;
+    });
+    list?.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-remove-kit-item]');
+      if (button) button.closest('[data-kit-row]').remove();
+    });
+  })();
+</script>
+{% endblock %}

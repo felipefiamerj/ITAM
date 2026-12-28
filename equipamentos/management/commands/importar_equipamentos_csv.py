@@ -11,10 +11,9 @@ class Command(BaseCommand):
     help = 'Importa equipamentos a partir de um CSV em lote.'
 
     def add_arguments(self, parser):
-        default_file = Path(__file__).resolve().parents[3] / 'equipamentos_50000.csv'
         parser.add_argument(
             '--file',
-            default=str(default_file),
+            required=True,
             help='Caminho do CSV a ser importado.',
         )
         parser.add_argument(

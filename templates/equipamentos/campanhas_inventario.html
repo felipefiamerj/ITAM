@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Inventário físico | {{ app_name }}{% endblock %}
+{% block content %}
+<section class="hero-surface mb-4">
+  <div class="d-flex justify-content-between align-items-start gap-4 flex-wrap">
+    <div>
+      <div class="hero-kicker"><i class="fa-solid fa-qrcode"></i> Inventário físico</div>
+      <h1 class="hero-title mb-2">Campanhas por site, setor ou sala.</h1>
+      <p class="hero-text mb-0">Escaneie os QR Codes encontrados e acompanhe esperados, encontrados, ausentes, desconhecidos e locais divergentes.</p>
+    </div>
+    <a class="btn btn-light btn-lg" href="{% url 'criar_campanha_inventario_fisico' %}">
+      <i class="fa-solid fa-plus me-1"></i>Nova campanha
+    </a>
+  </div>
+</section>
+
+<div class="inventory-campaign-grid">
+  {% for item in cards %}
+    <article class="card app-card inventory-campaign-card">
+      <div class="card-body p-4">
+        <div class="d-flex justify-content-between align-items-start gap-3">
+          <div>
+            <div class="section-kicker">{{ item.campanha.escopo_label }}</div>
+            <h2 class="h5 mb-1">
+              <a href="{% url 'detalhe_campanha_inventario_fisico' item.campanha.pk %}">{{ item.campanha.titulo }}</a>
+            </h2>
+            <p class="text-muted small mb-0">Criada em {{ item.campanha.created_at|date:"d/m/Y H:i" }} por {{ item.campanha.criado_por.nome_completo|default:"-" }}</p>
+          </div>
+          <span class="badge {% if item.campanha.ativa %}text-bg-success-subtle text-success-emphasis{% else %}text-bg-secondary-subtle text-secondary-emphasis{% endif %}">
+            {{ item.campanha.get_status_display }}
+          </span>
+        </div>
+        <div class="inventory-stat-strip mt-4">
+          <div><strong>{{ item.metricas.esperados }}</strong><span>Esperados</span></div>
+          <div><strong>{{ item.metricas.encontrados }}</strong><span>Encontrados</span></div>
+          <div><strong>{{ item.metricas.ausentes }}</strong><span>Ausentes</span></div>
+          <div><strong>{{ item.metricas.divergentes }}</strong><span>Divergentes</span></div>
+          <div><strong>{{ item.metricas.desconhecidos }}</strong><span>Desconhecidos</span></div>
+        </div>
+        <div class="mt-4">
+          <a class="btn btn-outline-primary btn-sm" href="{% url 'detalhe_campanha_inventario_fisico' item.campanha.pk %}">
+            <i class="fa-solid fa-arrow-right me-1"></i>Abrir campanha
+          </a>
+        </div>
+      </div>
+    </article>
+  {% empty %}
+    <section class="card app-card">
+      <div class="card-body p-5 text-center">
+        <div class="empty-state-icon mx-auto mb-3"><i class="fa-solid fa-qrcode"></i></div>
+        <h2 class="h5">Nenhuma campanha criada</h2>
+        <p class="text-muted mb-4">Crie a primeira campanha para conferir um site, setor ou sala usando os QR Codes dos ativos.</p>
+        <a class="btn btn-primary" href="{% url 'criar_campanha_inventario_fisico' %}">Criar campanha</a>
+      </div>
+    </section>
+  {% endfor %}
+</div>
+{% endblock %}

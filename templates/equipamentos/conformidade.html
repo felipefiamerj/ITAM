@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% block title %}Conformidade | {{ app_name }}{% endblock %}
+{% block content %}
+<section class="hero-surface compliance-hero mb-4">
+  <div class="d-flex justify-content-between align-items-start gap-4 flex-wrap">
+    <div>
+      <div class="hero-kicker"><i class="fa-solid fa-shield-halved"></i> Governança patrimonial</div>
+      <h1 class="hero-title mb-2">Central de conformidade</h1>
+      <p class="hero-text mb-0">Achados ativos, responsáveis, prazos e evidências de regularização.</p>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      <a class="btn btn-outline-light btn-lg" href="{% url 'lifecycle_dashboard' %}">
+        <i class="fa-solid fa-arrows-rotate me-1"></i>Ciclo de vida
+      </a>
+      <a class="btn btn-light btn-lg" href="{% url 'equipamentos' %}">
+        <i class="fa-solid fa-boxes-stacked me-1"></i>Equipamentos
+      </a>
+    </div>
+  </div>
+</section>
+
+<section class="compliance-stat-grid mb-4" aria-label="Indicadores de conformidade">
+  <div class="app-stat"><div class="label">Críticos</div><div class="value text-danger">{{ resumo.critical }}</div></div>
+  <div class="app-stat"><div class="label">Atenção</div><div class="value">{{ resumo.warning }}</div></div>
+  <div class="app-stat"><div class="label">Cadastro e documentos</div><div class="value">{{ resumo.documents }}</div></div>
+  <div class="app-stat"><div class="label">Offline</div><div class="value">{{ resumo.offline }}</div></div>
+  <div class="app-stat"><div class="label">Divergências</div><div class="value">{{ resumo.divergences }}</div></div>
+  <div class="app-stat"><div class="label">Planos vencidos</div><div class="value {% if resumo.overdue_plans %}text-danger{% endif %}">{{ resumo.overdue_plans }}</div></div>
+</section>
+
+<nav class="compliance-tabs mb-3" aria-label="Tipos de achado">
+  {% for value, label in categorias %}
+    <a class="compliance-tab {% if categoria_atual == value %}is-active{% endif %}"
+       href="?categoria={{ value }}{% if q %}&amp;q={{ q|urlencode }}{% endif %}">
+      {{ label }}
+    </a>
+  {% endfor %}
+</nav>
+
+<section class="compliance-toolbar mb-3" aria-label="Filtros de conformidade">
+  <form method="get" class="row g-2 align-items-end w-100">
+    <input type="hidden" name="categoria" value="{{ categoria_atual }}">
+    <div class="col-lg-7">
+      <label class="form-label" for="compliance-search">Buscar</label>
+      <div class="input-group">
+        <span class="input-group-text"><i class="fa-solid fa-magnifying-glass"></i></span>
+        <input class="form-control" id="compliance-search" type="search" name="q" value="{{ q }}" placeholder="Patrimônio, marca, modelo ou responsável">
+      </div>
+    </div>
+    {% if categoria_atual == 'plans' %}
+      <div class="col-lg-3">
+        <label class="form-label" for="compliance-status">Status do plano</label>
+        <select class="form-select" id="compliance-status" name="status">
+          <option value="">Todos</option>
+          {% for value, label in status_choices %}
+            <option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    {% endif %}
+    <div class="col-lg-2 ms-lg-auto">
+      <button class="btn btn-primary w-100" type="submit">
+        <i class="fa-solid fa-filter me-1"></i>Filtrar
+      </button>
+    </div>
+  </form>
+</section>
+
+<section class="lifecycle-panel" aria-labelledby="compliance-findings-title">
+  <div class="lifecycle-panel-head">
+    <div>
+      <div class="section-kicker">Fila operacional</div>
+      <h2 class="h5 mb-0" id="compliance-findings-title">Achados e planos de ação</h2>
+    </div>
+    <span class="badge badge-soft">{{ page_obj.paginator.count }} registro{{ page_obj.paginator.count|pluralize }}</span>
+  </div>
+  <div class="table-responsive">
+    <table class="table align-middle compliance-table mb-0">
+      <thead>
+        <tr>
+          <th>Prioridade</th>
+          <th>Equipamento</th>
+          <th>Achado</th>
+          <th>Origem</th>
+          <th>Plano</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for achado in page_obj %}
+          <tr>
+            <td>
+              <span class="health-status health-status-{{ achado.severidade }}">
+                <span aria-hidden="true"></span>{% if achado.severidade == 'critical' %}Crítico{% else %}Atenção{% endif %}
+              </span>
+            </td>
+            <td>
+              <a class="fw-semibold" href="{% url 'detalhe_equipamento' achado.equipamento.id_patrimonio %}">{{ achado.equipamento.id_patrimonio }}</a>
+              <div class="small text-muted">{{ achado.equipamento.marca|default:"-" }} {{ achado.equipamento.modelo|default:"" }}</div>
+              <div class="small text-muted">{{ achado.equipamento.localizacao_resumida }}</div>
+            </td>
+            <td>
+              <strong>{{ achado.titulo }}</strong>
+              <div class="small text-muted compliance-finding-description">{{ achado.descricao }}</div>
+              {% if not achado.ativo %}<span class="badge text-bg-success-subtle text-success-emphasis mt-1">Fonte regularizada</span>{% endif %}
+            </td>
+            <td>
+              {{ achado.origem_label }}
+              <div class="small text-muted">{{ achado.detectado_em|date:"d/m/Y H:i" }}</div>
+            </td>
+            <td>
+              {% if achado.plano %}
+                <span class="compliance-plan-status {% if achado.plano.atrasado %}is-overdue{% endif %}">{{ achado.plano.get_status_display }}</span>
+                <div class="small mt-1">{{ achado.plano.responsavel.nome_completo|default:"Sem responsável" }}</div>
+                <div class="small text-muted">Prazo: {{ achado.plano.prazo|date:"d/m/Y"|default:"-" }}</div>
+              {% else %}
+                <span class="text-muted small">Sem plano definido</span>
+              {% endif %}
+            </td>
+            <td class="text-end">
+              <a class="btn btn-sm {% if achado.plano %}btn-outline-primary{% else %}btn-primary{% endif %}"
+                 href="{% url 'plano_acao_conformidade' achado.equipamento.id_patrimonio achado.origem achado.controle %}">
+                <i class="fa-solid {% if achado.plano %}fa-pen-to-square{% else %}fa-plus{% endif %} me-1"></i>
+                {% if achado.plano %}Abrir plano{% else %}Criar plano{% endif %}
+              </a>
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="6" class="text-center text-muted py-5">Nenhum registro encontrado neste filtro.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include "includes/pagination.html" with page_obj=page_obj query_string=query_string %}
+</section>
+{% endblock %}

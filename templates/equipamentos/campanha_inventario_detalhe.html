@@ -1,0 +1,198 @@
+{% extends "base.html" %}
+{% block title %}{{ campanha.titulo }} | {{ app_name }}{% endblock %}
+{% block content %}
+<section class="hero-surface mb-4">
+  <div class="d-flex justify-content-between align-items-start gap-4 flex-wrap">
+    <div>
+      <div class="hero-kicker"><i class="fa-solid fa-qrcode"></i> Inventário físico</div>
+      <h1 class="hero-title mb-2">{{ campanha.titulo }}</h1>
+      <div class="d-flex align-items-center gap-2 flex-wrap">
+        <span class="status-pill status-pill-dark">{{ campanha.escopo_label }}</span>
+        <span class="status-pill status-pill-dark">{{ campanha.get_status_display }}</span>
+        <span class="status-pill status-pill-dark">{{ metricas.leituras }} leitura{{ metricas.leituras|pluralize }}</span>
+      </div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      <a class="btn btn-outline-light btn-lg" href="{% url 'campanhas_inventario_fisico' %}">
+        <i class="fa-solid fa-arrow-left me-1"></i>Campanhas
+      </a>
+      {% if campanha.ativa %}
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="concluir">
+          <button class="btn btn-light btn-lg" type="submit"><i class="fa-solid fa-flag-checkered me-1"></i>Concluir</button>
+        </form>
+      {% else %}
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="reabrir">
+          <button class="btn btn-light btn-lg" type="submit"><i class="fa-solid fa-rotate-left me-1"></i>Reabrir</button>
+        </form>
+      {% endif %}
+    </div>
+  </div>
+</section>
+
+<div class="inventory-stat-strip inventory-stat-strip-lg mb-4">
+  <div><strong>{{ metricas.esperados }}</strong><span>Esperados</span></div>
+  <div><strong>{{ metricas.encontrados }}</strong><span>Encontrados</span></div>
+  <div><strong>{{ metricas.ausentes }}</strong><span>Ausentes</span></div>
+  <div><strong>{{ metricas.divergentes }}</strong><span>Local divergente</span></div>
+  <div><strong>{{ metricas.desconhecidos }}</strong><span>Desconhecidos</span></div>
+</div>
+
+<section class="card app-card mb-4">
+  <div class="card-body p-4">
+    <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap mb-3">
+      <div>
+        <div class="section-kicker">Leitura</div>
+        <h2 class="h5 mb-0">Escanear QR Code encontrado</h2>
+      </div>
+      <span class="badge text-bg-primary-subtle text-primary-emphasis">{{ campanha.escopo_label }}</span>
+    </div>
+    <form method="post" class="inventory-scan-form">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="scan">
+      <div>
+        {{ form.codigo.label_tag }}
+        {{ form.codigo }}
+        {% for error in form.codigo.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+      </div>
+      <div>
+        {{ form.observacao.label_tag }}
+        {{ form.observacao }}
+      </div>
+      <button class="btn btn-primary" type="submit" {% if not campanha.ativa %}disabled{% endif %}>
+        <i class="fa-solid fa-barcode me-1"></i>Registrar leitura
+      </button>
+    </form>
+  </div>
+</section>
+
+<section class="card app-card">
+  <div class="card-body px-4 pt-4 pb-0">
+    <ul class="nav nav-tabs app-tabs" role="tablist">
+      <li class="nav-item" role="presentation">
+        <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-encontrados" type="button" role="tab">Encontrados</button>
+      </li>
+      <li class="nav-item" role="presentation">
+        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-ausentes" type="button" role="tab">Ausentes</button>
+      </li>
+      <li class="nav-item" role="presentation">
+        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-divergentes" type="button" role="tab">Local divergente</button>
+      </li>
+      <li class="nav-item" role="presentation">
+        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-desconhecidos" type="button" role="tab">Desconhecidos</button>
+      </li>
+      <li class="nav-item" role="presentation">
+        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-esperados" type="button" role="tab">Esperados</button>
+      </li>
+    </ul>
+  </div>
+  <div class="tab-content">
+    <div class="tab-pane fade show active" id="tab-encontrados" role="tabpanel">
+      <div class="table-responsive app-scroll-area app-scroll-area-lg">
+        <table class="table align-middle mb-0">
+          <thead><tr><th>Patrimônio</th><th>Tipo</th><th>Local cadastrado</th><th>Lido por</th><th>Última leitura</th></tr></thead>
+          <tbody>
+            {% for item in encontrados %}
+              <tr>
+                <td class="fw-semibold"><a href="{% url 'detalhe_equipamento' item.equipamento.id_patrimonio %}">{{ item.equipamento.id_patrimonio }}</a></td>
+                <td>{{ item.equipamento.tipo_display }}</td>
+                <td>{{ item.equipamento.localizacao_resumida }}</td>
+                <td>{{ item.leitura.lido_por.nome_completo|default:"-" }}</td>
+                <td>{{ item.leitura.lido_em|date:"d/m/Y H:i:s" }}</td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="5" class="text-center py-4 text-muted">Nenhum ativo esperado foi encontrado ainda.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="tab-pane fade" id="tab-ausentes" role="tabpanel">
+      <div class="table-responsive app-scroll-area app-scroll-area-lg">
+        <table class="table align-middle mb-0">
+          <thead><tr><th>Patrimônio</th><th>Tipo</th><th>Marca/Modelo</th><th>Responsável</th><th>Local cadastrado</th></tr></thead>
+          <tbody>
+            {% for equipamento in ausentes %}
+              <tr>
+                <td class="fw-semibold"><a href="{% url 'detalhe_equipamento' equipamento.id_patrimonio %}">{{ equipamento.id_patrimonio }}</a></td>
+                <td>{{ equipamento.tipo_display }}</td>
+                <td>{{ equipamento.marca|default:"-" }} {{ equipamento.modelo|default:"" }}</td>
+                <td>{{ equipamento.responsavel.nome_completo|default:"-" }}</td>
+                <td>{{ equipamento.localizacao_resumida }}</td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="5" class="text-center py-4 text-muted">Nenhum ativo esperado está ausente.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="tab-pane fade" id="tab-divergentes" role="tabpanel">
+      <div class="table-responsive app-scroll-area app-scroll-area-lg">
+        <table class="table align-middle mb-0">
+          <thead><tr><th>Patrimônio</th><th>Tipo</th><th>Local da campanha</th><th>Local cadastrado</th><th>Última leitura</th></tr></thead>
+          <tbody>
+            {% for leitura in divergentes %}
+              <tr>
+                <td class="fw-semibold"><a href="{% url 'detalhe_equipamento' leitura.equipamento.id_patrimonio %}">{{ leitura.id_patrimonio_lido }}</a></td>
+                <td>{{ leitura.equipamento.tipo_display }}</td>
+                <td>{{ campanha.escopo_label }}</td>
+                <td>{{ leitura.equipamento.localizacao_resumida }}</td>
+                <td>{{ leitura.lido_em|date:"d/m/Y H:i:s" }}</td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="5" class="text-center py-4 text-muted">Nenhum ativo de outro local foi encontrado nesta campanha.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="tab-pane fade" id="tab-desconhecidos" role="tabpanel">
+      <div class="table-responsive app-scroll-area app-scroll-area-lg">
+        <table class="table align-middle mb-0">
+          <thead><tr><th>Código lido</th><th>Observação</th><th>Lido por</th><th>Última leitura</th></tr></thead>
+          <tbody>
+            {% for leitura in desconhecidos %}
+              <tr>
+                <td class="fw-semibold">{{ leitura.id_patrimonio_lido }}</td>
+                <td>{{ leitura.observacao|default:"-" }}</td>
+                <td>{{ leitura.lido_por.nome_completo|default:"-" }}</td>
+                <td>{{ leitura.lido_em|date:"d/m/Y H:i:s" }}</td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="4" class="text-center py-4 text-muted">Nenhum QR Code desconhecido foi lido.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="tab-pane fade" id="tab-esperados" role="tabpanel">
+      <div class="table-responsive app-scroll-area app-scroll-area-lg">
+        <table class="table align-middle mb-0">
+          <thead><tr><th>Patrimônio</th><th>Tipo</th><th>Status</th><th>Responsável</th><th>Local cadastrado</th></tr></thead>
+          <tbody>
+            {% for equipamento in esperados %}
+              <tr>
+                <td class="fw-semibold"><a href="{% url 'detalhe_equipamento' equipamento.id_patrimonio %}">{{ equipamento.id_patrimonio }}</a></td>
+                <td>{{ equipamento.tipo_display }}</td>
+                <td>{{ equipamento.get_status_display }}</td>
+                <td>{{ equipamento.responsavel.nome_completo|default:"-" }}</td>
+                <td>{{ equipamento.localizacao_resumida }}</td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="5" class="text-center py-4 text-muted">Nenhum ativo cadastrado nesse escopo.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

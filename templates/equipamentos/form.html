@@ -200,7 +200,7 @@
           <div class="card-body">
             <div class="row">
               {% for field in form %}
-                {% if field.name in 'data_aquisicao,valor_aquisicao,fornecedor,garantia_ate,vida_util_estimada_meses,score_saude' %}
+                {% if field.name in 'data_aquisicao,valor_aquisicao,fornecedor,garantia_ate,vida_util_estimada_meses' %}
                   <div class="col-md-6 mb-3">
                     {{ field.label_tag }}
                     {{ field }}

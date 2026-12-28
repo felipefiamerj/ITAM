@@ -1,6 +1,6 @@
 # Integracoes corporativas
 
-Este pacote cobre as integracoes operacionais de saida do FIAME System:
+Este pacote cobre as integracoes operacionais de saida do ITAM FIAME:
 
 - Email SMTP real para primeiro acesso, recuperacao de senha e termos digitais.
 - Webhooks corporativos para Microsoft Teams e Slack.
@@ -16,7 +16,7 @@ EMAIL_HOST=smtp.seu-provedor.com
 EMAIL_PORT=587
 EMAIL_HOST_USER=usuario-smtp
 EMAIL_HOST_PASSWORD=senha-smtp
-DEFAULT_FROM_EMAIL=FIAME System <noreply@seu-dominio.com>
+DEFAULT_FROM_EMAIL=ITAM FIAME <noreply@seu-dominio.com>
 ITAM_ADMIN_EMAILS=suporte@seu-dominio.com
 ```
 

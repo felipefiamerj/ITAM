@@ -17,7 +17,7 @@ from django.utils import timezone
 from equipamentos.models import Equipamento, MovimentacaoEquipamento, StatusEquipamento, TipoEquipamento
 from equipamentos.services import aplicar_movimentacao_equipamento
 from estoque.models import StatusReservaEstoque, reservas_ativas_por_chamado
-from estoque.services import marcar_reserva_entregue
+from estoque.services import liberar_reserva_estoque, marcar_reserva_entregue
 from notifications.services import notificar_time_operacional, notificar_usuarios
 
 from .delivery import normalizar_selecoes_entrega
@@ -931,7 +931,7 @@ def enviar_link_assinatura_termo(*, aceite, request=None, enviado_por=None):
                     f'O termo de responsabilidade do chamado #{chamado.pk} esta pronto para assinatura.\n\n'
                     f'Acesse o link abaixo para assinar digitalmente:\n{link}\n\n'
                     f'Validade do link: {aceite.expires_at_label}.\n\n'
-                    f'{getattr(settings, "APP_NAME", "FIAME System")}'
+                    f'{getattr(settings, "APP_NAME", "ITAM FIAME")}'
                 ),
                 settings.DEFAULT_FROM_EMAIL,
                 [destinatario.email],
@@ -1117,6 +1117,23 @@ def registrar_assinatura_termo(*, aceite, assinatura_data_url, request=None, usu
             'updated_at',
         ]
     )
+    from equipamentos.models import MotivoVersaoPassaporte
+    from equipamentos.passport import issue_passport_version
+
+    equipamentos = {
+        item.equipamento_entregue_id: item.equipamento_entregue
+        for item in chamado.itens_solicitados.select_related('equipamento_entregue')
+        if item.equipamento_entregue_id
+    }
+    if chamado.equipamento_id:
+        equipamentos[chamado.equipamento_id] = chamado.equipamento
+    for equipamento in equipamentos.values():
+        issue_passport_version(
+            equipamento,
+            user=aceite.assinado_por,
+            reason=MotivoVersaoPassaporte.TERMO,
+            summary=f'Termo do chamado #{chamado.pk} assinado.',
+        )
     return aceite
 
 
@@ -1314,27 +1331,37 @@ def registrar_entrega_chamado(*, chamado, equipamento, realizado_por, observacoe
 @transaction.atomic
 def excluir_chamado_administrativo(*, chamado, usuario, motivo=''):
     if not getattr(usuario, 'is_admin', False):
-        raise ValidationError('Somente administradores podem excluir chamados.')
+        raise ValidationError('Somente administradores podem cancelar chamados.')
+
+    if chamado.status == StatusChamado.CANCELADO:
+        raise ValidationError('Este chamado ja esta cancelado.')
+
+    motivo = (motivo or '').strip()
+    if not motivo:
+        raise ValidationError('Informe o motivo do cancelamento.')
 
     if chamado.itens_solicitados.filter(equipamento_entregue__isnull=False).exists():
-        raise ValidationError('Este chamado possui itens entregues e nao pode ser excluido.')
+        raise ValidationError('Este chamado possui itens entregues e nao pode ser cancelado.')
 
     reservas_ativas = list(reservas_ativas_por_chamado(chamado).select_related('equipamento').order_by('id'))
-    observacoes = motivo or 'Exclusao administrativa do chamado.'
+    observacoes = motivo
 
     for reserva in reservas_ativas:
-        movimentacao = MovimentacaoEquipamento.objects.create(
-            equipamento=reserva.equipamento,
-            tipo='liberacao_reserva',
-            descricao=f'Liberacao administrativa antes da exclusao do chamado #{chamado.pk} - {chamado.titulo}',
-            realizado_por=usuario,
-            chamado=chamado,
-            observacoes=observacoes,
-        )
-        aplicar_movimentacao_equipamento(reserva.equipamento, movimentacao)
+        liberar_reserva_estoque(reserva=reserva, usuario=usuario, motivo=observacoes)
 
     total_reservas = len(reservas_ativas)
-    chamado.delete()
+    chamado.cancelar(usuario=usuario, motivo=observacoes)
+    chamado.save(
+        update_fields=[
+            'status',
+            'fluxo_etapa',
+            'data_fechamento',
+            'cancelado_por',
+            'cancelado_em',
+            'motivo_cancelamento',
+            'updated_at',
+        ]
+    )
     return total_reservas
 
 

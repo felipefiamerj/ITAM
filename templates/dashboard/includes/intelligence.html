@@ -1,0 +1,50 @@
+<section class="dashboard-intelligence-band" id="dashboard-intelligence-band" aria-labelledby="dashboard-insight-title">
+  <div class="dashboard-insight-view" data-insight-tone="{{ dashboard_initial_payload.insights.0.tone }}">
+    <div class="dashboard-insight-heading">
+      <span class="dashboard-insight-icon" id="dashboard-insight-icon" aria-hidden="true">
+        <i class="fa-solid {{ dashboard_initial_payload.insights.0.icon }}"></i>
+      </span>
+      <div>
+        <span class="dashboard-mosaic-eyebrow">Leitura inteligente</span>
+        <h2 id="dashboard-insight-title">{{ dashboard_initial_payload.insights.0.title }}</h2>
+      </div>
+      <span class="dashboard-insight-metric" id="dashboard-insight-metric">{{ dashboard_initial_payload.insights.0.metric }}</span>
+    </div>
+    <p id="dashboard-insight-text">{{ dashboard_initial_payload.insights.0.text }}</p>
+    <div class="dashboard-insight-controls">
+      <span id="dashboard-insight-position">1 de {{ dashboard_initial_payload.insights|length }}</span>
+      <div>
+        <a class="btn btn-sm btn-icon btn-light" id="dashboard-insight-link" href="{{ dashboard_initial_payload.insights.0.url|default:'#' }}" title="Abrir registros" aria-label="Abrir registros">
+          <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
+        </a>
+        <button class="btn btn-sm btn-icon btn-light" id="dashboard-insight-prev" type="button" title="Leitura anterior" aria-label="Leitura anterior">
+          <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
+        </button>
+        <button class="btn btn-sm btn-icon btn-light" id="dashboard-insight-next" type="button" title="Proxima leitura" aria-label="Proxima leitura">
+          <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="dashboard-forecast-view">
+    <div class="dashboard-forecast-heading">
+      <span class="dashboard-mosaic-eyebrow">Previsao</span>
+      <strong>Proximos 90 dias</strong>
+    </div>
+    <div class="dashboard-forecast-grid">
+      <a href="{% url 'lifecycle_dashboard' %}" class="dashboard-forecast-item">
+        <i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i>
+        <span><strong data-dashboard-forecast="replacement_90">{{ dashboard_initial_payload.forecasts.replacement_90 }}</strong>Substituicoes</span>
+      </a>
+      <a href="{% url 'lifecycle_dashboard' %}" class="dashboard-forecast-item">
+        <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+        <span><strong data-dashboard-forecast="warranty_90">{{ dashboard_initial_payload.forecasts.warranty_90 }}</strong>Garantias</span>
+      </a>
+      <a href="{% url 'estoque' %}" class="dashboard-forecast-item">
+        <i class="fa-solid fa-box-open" aria-hidden="true"></i>
+        <span><strong data-dashboard-forecast="stock_gap">{{ dashboard_initial_payload.forecasts.stock_gap }}</strong>Falta prevista</span>
+      </a>
+    </div>
+  </div>
+</section>

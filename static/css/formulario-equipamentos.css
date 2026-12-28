@@ -560,3 +560,134 @@
         border-color: #4a4a4a;
     }
 }
+
+/* ITAM FIAME visual pass */
+.equipamento-form-container {
+    min-height: auto;
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+}
+
+.equipamento-form {
+    padding: 1rem;
+    border: 1px solid rgba(16, 32, 51, 0.10);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.94);
+    color: #102033;
+    box-shadow: 0 14px 34px rgba(10, 23, 37, 0.08);
+}
+
+.nav-tabs-equipamento {
+    display: flex;
+    gap: 0.45rem;
+    padding: 0.35rem;
+    margin-bottom: 1rem !important;
+    overflow-x: auto;
+    border: 1px solid rgba(16, 32, 51, 0.08);
+    border-radius: 8px;
+    background: rgba(16, 32, 51, 0.04);
+}
+
+.nav-tabs-equipamento .nav-link {
+    min-height: 2.55rem;
+    padding: 0.55rem 0.8rem;
+    border: 0;
+    border-radius: 6px;
+    color: #607084;
+    font-size: 0.86rem;
+    font-weight: 800;
+}
+
+.nav-tabs-equipamento .nav-link:hover {
+    color: #134a8b;
+    background: rgba(19, 74, 139, 0.08);
+    transform: none;
+}
+
+.nav-tabs-equipamento .nav-link.active {
+    color: #ffffff;
+    background: linear-gradient(135deg, #134a8b, #0f8b8d);
+    box-shadow: 0 10px 22px rgba(19, 74, 139, 0.16);
+}
+
+.card-section {
+    border-color: rgba(16, 32, 51, 0.10);
+    border-radius: 8px;
+    background: #ffffff;
+    box-shadow: none;
+}
+
+.card-section:hover {
+    box-shadow: none;
+}
+
+.card-section .card-header {
+    padding: 0.85rem 1rem;
+    border-bottom-color: rgba(16, 32, 51, 0.08);
+    background: #f4f8fb !important;
+    color: #102033 !important;
+}
+
+.card-section .card-header h5 {
+    font-size: 0.95rem;
+    font-weight: 800;
+}
+
+.card-section .card-body {
+    padding: 1rem;
+}
+
+.equipamento-form .form-label,
+.equipamento-form label {
+    color: #102033;
+    font-size: 0.86rem;
+    font-weight: 700;
+}
+
+.equipamento-form .form-control,
+.equipamento-form .form-select {
+    min-height: 2.8rem;
+    border: 1px solid rgba(16, 32, 51, 0.14);
+    border-radius: 8px;
+    background-color: #f8fafc;
+    color: #102033;
+}
+
+.equipamento-form .form-control:focus,
+.equipamento-form .form-select:focus {
+    border-color: rgba(19, 74, 139, 0.42);
+    box-shadow: 0 0 0 0.18rem rgba(19, 74, 139, 0.12);
+}
+
+.equipamento-form .form-actions {
+    margin-top: 1rem !important;
+    padding-top: 1rem !important;
+    border-top-color: rgba(16, 32, 51, 0.08) !important;
+}
+
+.equipamento-form .form-actions .d-flex {
+    gap: 0.65rem !important;
+}
+
+@media (max-width: 767.98px) {
+    .equipamento-form {
+        padding: 0.85rem;
+    }
+
+    .nav-tabs-equipamento {
+        flex-wrap: nowrap;
+    }
+
+    .nav-tabs-equipamento .nav-link {
+        width: max-content;
+    }
+
+    .equipamento-form .form-actions .d-flex {
+        flex-direction: column-reverse;
+    }
+
+    .equipamento-form .form-actions .btn {
+        width: 100%;
+    }
+}

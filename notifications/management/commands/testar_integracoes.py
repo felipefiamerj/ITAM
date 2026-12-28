@@ -52,7 +52,7 @@ class Command(BaseCommand):
         try:
             sent = send_mail(
                 subject=f'Teste de email - {settings.APP_NAME}',
-                message='Este e um email de teste das integracoes corporativas do FIAME System.',
+                message='Este e um email de teste das integracoes corporativas do ITAM FIAME.',
                 from_email=settings.DEFAULT_FROM_EMAIL,
                 recipient_list=[email_to],
                 fail_silently=False,

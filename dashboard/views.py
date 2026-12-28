@@ -1,3 +1,4 @@
+import json
 from collections import defaultdict
 from datetime import timedelta
 
@@ -5,23 +6,29 @@ from auditlog.models import LogEntry
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count, Q
+from django.db.models import Count, Exists, OuterRef, Q
 from django.http import JsonResponse
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
+from django.views.decorators.http import require_GET, require_POST
 
 from accounts.forms import SensitiveActionConfirmationForm
-from accounts.models import Usuario
-from chamados.models import Chamado, EtapaFluxoChamado, PrioridadeChamado, SLANivel, StatusChamado
+from accounts.models import NivelAcesso, Usuario
+from chamados.models import Chamado, EtapaFluxoChamado, PrioridadeChamado, StatusChamado
 from chamados.views import painel_tecnico as painel_tecnico_view
 from equipamentos.health import build_telemetry_health
 from equipamentos.models import (
+    AgenteMonitoramento,
+    AlertaCicloVida,
+    CampanhaInventarioFisico,
     DivergenciaInventario,
+    DocumentoEquipamento,
     Equipamento,
     StatusEquipamento,
     StatusMonitoramento,
+    TipoDocumentoEquipamento,
     TipoEquipamento,
 )
 from estoque.models import reservas_ativas_queryset
@@ -29,6 +36,7 @@ from estoque.views import estoque_view as estoque_workspace_view
 from itam.charting import build_choice_chart
 from notifications.models import Notification
 
+from .analytics import build_dashboard_payload, dashboard_filter_options, normalize_dashboard_filters
 from .backup_service import (
     BackupOperationError,
     configure_backup_task,
@@ -38,15 +46,21 @@ from .backup_service import (
     run_backup_now,
     start_restore_point,
 )
-from .forms import BackupConfigurationForm, RestoreValidationForm
+from .decision import build_decision_center
+from .forms import BackupConfigurationForm, RelatorioAgendadoForm, RestoreValidationForm
 from .health_service import overall_health_status, perform_system_health_checks
 from .models import (
     BackupConfiguration,
+    DashboardPreference,
+    ExecucaoRelatorioAgendado,
+    RelatorioAgendado,
     RestoreValidation,
+    StatusExecucaoRelatorio,
     SystemHealthComponent,
     SystemHealthEvent,
     SystemHealthStatus,
 )
+from .reporting import enviar_relatorio_agendado
 from .search import build_search_payload
 
 FLUXO_CHAMADO_DASHBOARD = [
@@ -142,134 +156,23 @@ def dashboard_view(request):
         return render(request, 'dashboard/portal_solicitante.html', _portal_solicitante_context(request))
 
     if request.user.is_admin:
-        equipamentos = Equipamento.objects.select_related('responsavel', 'criado_por')
-        chamados = Chamado.objects.select_related('equipamento', 'solicitante', 'destinatario', 'responsavel')
-
-        chamados_abertos = chamados.exclude(status=StatusChamado.ENCERRADO)
-        chamados_criticos = chamados_abertos.filter(prioridade=PrioridadeChamado.CRITICA)
-        chamados_sla_alerta = chamados_abertos.filter(sla_nivel=SLANivel.ALERTA)
-        chamados_sla_escalado = chamados_abertos.filter(sla_nivel=SLANivel.ESCALADO)
-        chamados_sla_risco = chamados_sla_alerta.count() + chamados_sla_escalado.count()
-        usuarios_pendentes_count = Usuario.objects.filter(solicitacao_pendente=True).count()
-        reservas_ativas_count = reservas_ativas_queryset().count()
-        equipamentos_alerta_count = equipamentos.filter(score_saude__lt=70).count()
-        equipamentos_por_status = list(
-            equipamentos.values('status')
-            .annotate(total=Count('id'))
-            .order_by('status')
-        )
-        chamados_abertos_por_prioridade = list(
-            chamados_abertos.values('prioridade')
-            .annotate(total=Count('id'))
-            .order_by('prioridade')
-        )
-
-        dashboard_actions = [
-            {
-                'key': 'aprovações',
-                'label': 'Aprovações pendentes',
-                'description': 'Analise novas contas e libere o acesso do time.',
-                'count': usuarios_pendentes_count,
-                'url': reverse('usuarios_pendentes'),
-                'icon': 'fa-user-clock',
-                'tone': 'violet',
-            },
-            {
-                'key': 'críticos',
-                'label': 'Chamados críticos',
-                'description': 'Abra a fila operacional e resolva o que é urgente.',
-                'count': chamados_criticos.count(),
-                'url': reverse('painel_tecnico'),
-                'icon': 'fa-triangle-exclamation',
-                'tone': 'amber',
-            },
-            {
-                'key': 'sla',
-                'label': 'SLA em risco',
-                'description': 'Revise chamados em alerta ou escalonados antes que virem incidentes.',
-                'count': chamados_sla_risco,
-                'url': f"{reverse('chamados')}?sla=alerta",
-                'icon': 'fa-stopwatch',
-                'tone': 'red',
-            },
-            {
-                'key': 'estoque',
-                'label': 'Reservas ativas',
-                'description': 'Conferir separações e liberar o que está parado no estoque.',
-                'count': reservas_ativas_count,
-                'url': reverse('estoque'),
-                'icon': 'fa-warehouse',
-                'tone': 'blue',
-            },
-            {
-                'key': 'saúde',
-                'label': 'Alertas de saúde',
-                'description': 'Revise ativos com score baixo antes de virarem incidente.',
-                'count': equipamentos_alerta_count,
-                'url': reverse('equipamentos'),
-                'icon': 'fa-heart-circle-exclamation',
-                'tone': 'teal',
-            },
-        ]
-        dashboard_focus_action = next((action for action in dashboard_actions if action['count']), dashboard_actions[0])
-        dashboard_focus_total = sum(action['count'] for action in dashboard_actions)
-        dashboard_focus_total_safe = max(dashboard_focus_total, 1)
-
+        preference = DashboardPreference.objects.filter(user=request.user).first()
+        filter_source = request.GET if request.GET else (preference.filters if preference else {})
+        payload = build_dashboard_payload(filter_source)
+        metrics = payload['metrics']
         context = {
-            'total_equipamentos': equipamentos.count(),
-            'equipamentos_em_uso': equipamentos.filter(status=StatusEquipamento.EM_USO).count(),
-            'equipamentos_em_estoque': equipamentos.filter(status=StatusEquipamento.EM_ESTOQUE).count(),
-            'equipamentos_em_manutencao': equipamentos.filter(status=StatusEquipamento.EM_MANUTENCAO).count(),
-            'equipamentos_alerta': equipamentos_alerta_count,
-            'chamados_abertos': chamados_abertos.count(),
-            'chamados_criticos': chamados_criticos.count(),
-            'chamados_sla_alerta': chamados_sla_alerta.count(),
-            'chamados_sla_escalado': chamados_sla_escalado.count(),
-            'chamados_sla_risco': chamados_sla_risco,
-            'usuarios_pendentes': usuarios_pendentes_count,
-            'usuarios_ativos': Usuario.objects.filter(ativo=True, solicitacao_pendente=False).count(),
-            'reservas_ativas': reservas_ativas_count,
-            'usuarios_pendentes_recentes': Usuario.objects.filter(solicitacao_pendente=True)
-            .select_related('gestor')
-            .order_by('created_at')[:5],
-            'atividade_recente': LogEntry.objects.filter(
-                content_type__app_label__in=['accounts', 'chamados', 'equipamentos']
-            )
-            .select_related('actor', 'content_type')
-            .order_by('-timestamp')[:8],
-            'chamados_recentes': chamados.order_by('-created_at')[:5],
-            'equipamentos_recentes': equipamentos.order_by('-created_at')[:5],
-            'notificacoes_nao_lidas': Notification.objects.filter(user=request.user, is_read=False).count(),
-            'dashboard_actions': dashboard_actions,
-            'dashboard_focus_action': dashboard_focus_action,
-            'dashboard_focus_total': dashboard_focus_total,
-            'dashboard_focus_total_safe': dashboard_focus_total_safe,
-            'dashboard_charts': {
-                'equipamentos_por_status': build_choice_chart(
-                    equipamentos_por_status,
-                    StatusEquipamento.choices,
-                    'status',
-                ),
-                'chamados_abertos_por_prioridade': build_choice_chart(
-                    chamados_abertos_por_prioridade,
-                    PrioridadeChamado.choices,
-                    'prioridade',
-                ),
-            },
+            'total_equipamentos': metrics['assets_total']['value'],
+            'equipamentos_em_uso': metrics['assets_in_use']['value'],
+            'chamados_abertos': metrics['tickets_open']['value'],
+            'chamados_sla_risco': metrics['sla_risk']['value'],
+            'dashboard_charts': payload['charts'],
+            'dashboard_initial_payload': payload,
+            'dashboard_filter_options': dashboard_filter_options(),
+            'dashboard_filters': payload['filters'],
+            'dashboard_preference_saved': bool(preference),
+            'dashboard_preference_updated_at': preference.updated_at if preference else None,
         }
-
-        if request.user.is_operacional:
-            chamados_fluxo = _chamados_fluxo_dashboard(chamados)
-            context['chamados_fluxo'] = chamados_fluxo
-            context['dashboard_flow_total'] = sum(item['count'] for item in chamados_fluxo)
-            context['dashboard_flow_total_safe'] = max(context['dashboard_flow_total'], 1)
-            context['dashboard_charts']['fluxo_chamados'] = {
-                'labels': [item['label'] for item in chamados_fluxo],
-                'values': [item['count'] for item in chamados_fluxo],
-            }
-
         return render(request, 'dashboard/index.html', context)
-
     if request.user.is_analista:
         return estoque_workspace_view(request)
 
@@ -277,6 +180,38 @@ def dashboard_view(request):
         return painel_tecnico_view(request)
 
     return render(request, 'dashboard/index.html', {})
+
+
+@login_required
+@require_GET
+def dashboard_data_view(request):
+    if not request.user.is_admin:
+        return JsonResponse({'detail': 'Acesso negado.'}, status=403)
+    return JsonResponse(build_dashboard_payload(request.GET))
+
+
+@login_required
+@require_POST
+def dashboard_preference_view(request):
+    if not request.user.is_admin:
+        return JsonResponse({'detail': 'Acesso negado.'}, status=403)
+    try:
+        body = json.loads(request.body or b'{}')
+    except (TypeError, ValueError, json.JSONDecodeError):
+        return JsonResponse({'detail': 'Conteudo invalido.'}, status=400)
+
+    filters = normalize_dashboard_filters(body.get('filters', {}))
+    preference, _created = DashboardPreference.objects.update_or_create(
+        user=request.user,
+        defaults={'filters': filters},
+    )
+    return JsonResponse(
+        {
+            'saved': True,
+            'filters': preference.filters,
+            'updated_at': timezone.localtime(preference.updated_at).isoformat(),
+        }
+    )
 
 
 def build_relatorios_context():
@@ -348,6 +283,277 @@ def relatorios_view(request):
 
     context = build_relatorios_context()
     return render(request, 'dashboard/relatorios.html', context)
+
+
+@login_required
+def relatorios_agendados_view(request):
+    if not request.user.is_admin:
+        messages.error(request, 'Acesso negado.')
+        return redirect('relatorios')
+
+    editing_report = None
+    edit_pk = request.GET.get('editar')
+    if edit_pk:
+        editing_report = get_object_or_404(RelatorioAgendado, pk=edit_pk)
+
+    form = RelatorioAgendadoForm(instance=editing_report)
+    if request.method == 'POST' and request.POST.get('action') in {'create', 'save'}:
+        report_id = request.POST.get('relatorio_id')
+        editing_report = get_object_or_404(RelatorioAgendado, pk=report_id) if report_id else None
+        form = RelatorioAgendadoForm(request.POST, instance=editing_report)
+        if form.is_valid():
+            relatorio = form.save(commit=False)
+            relatorio.atualizado_por = request.user
+            relatorio.save()
+            messages.success(
+                request,
+                'Relatorio agendado atualizado.' if editing_report else 'Relatorio agendado criado.',
+            )
+            return redirect('relatorios_agendados')
+
+    relatorios = RelatorioAgendado.objects.select_related('atualizado_por').prefetch_related('execucoes')
+    relatorio_items = []
+    for relatorio in relatorios:
+        execucoes_relatorio = list(relatorio.execucoes.all())
+        relatorio_items.append(
+            {
+                'obj': relatorio,
+                'ultima_execucao': execucoes_relatorio[0] if execucoes_relatorio else None,
+                'destinatarios': relatorio.destinatarios_lista,
+            }
+        )
+    execucoes = list(ExecucaoRelatorioAgendado.objects.select_related('relatorio').order_by('-started_at')[:30])
+    report_stats = {
+        'total': len(relatorio_items),
+        'ativos': sum(1 for item in relatorio_items if item['obj'].ativo),
+        'falhas_recentes': sum(1 for item in execucoes if item.status == StatusExecucaoRelatorio.FALHA),
+    }
+    return render(
+        request,
+        'dashboard/relatorios_agendados.html',
+        {
+            'form': form,
+            'editing_report': editing_report,
+            'relatorio_items': relatorio_items,
+            'execucoes': execucoes,
+            'report_stats': report_stats,
+        },
+    )
+
+
+def _is_configured_value(value):
+    return bool(str(value or '').strip())
+
+
+def _first_admin_next_step(steps):
+    for step in steps:
+        if not step['done']:
+            return step
+    return None
+
+
+@login_required
+def primeiros_passos_view(request):
+    if not request.user.is_admin:
+        messages.error(request, 'Acesso negado.')
+        return redirect('dashboard')
+
+    now = timezone.now()
+    assets = Equipamento.objects.all()
+    total_assets = assets.count()
+    assets_with_location = assets.exclude(site='').exclude(setor='').count()
+    assets_with_lifecycle = assets.filter(
+        data_aquisicao__isnull=False,
+        valor_aquisicao__isnull=False,
+        garantia_ate__isnull=False,
+    ).exclude(fornecedor='').count()
+    monitored_assets = assets.filter(monitoramento_ativo=True).count()
+    online_cutoff = now - timedelta(minutes=15)
+    online_assets = assets.filter(last_seen_at__gte=online_cutoff).count()
+    active_divergences = DivergenciaInventario.objects.filter(ativa=True).count()
+
+    admins = Usuario.objects.filter(nivel_acesso=NivelAcesso.ADMIN, ativo=True, solicitacao_pendente=False)
+    admin_count = admins.count()
+    admins_without_2fa = admins.filter(two_factor_enabled=False).count()
+
+    backup_configuration = BackupConfiguration.load()
+    backup_sets = list_backup_sets(limit=6)
+    latest_backup = next((backup for backup in backup_sets if backup.status == 'complete'), None)
+    latest_restore_validation = RestoreValidation.objects.select_related('recorded_by').first()
+
+    active_agents = AgenteMonitoramento.objects.filter(ativo=True).count()
+    bound_agents = AgenteMonitoramento.objects.filter(ativo=True, equipamento_vinculado__isnull=False).count()
+    unsigned_agents = AgenteMonitoramento.objects.filter(ativo=True, signature_required=False).count()
+    outdated_agents = sum(1 for agent in AgenteMonitoramento.objects.filter(ativo=True) if agent.atualizacao_pendente)
+
+    reports_total = RelatorioAgendado.objects.count()
+    active_reports = RelatorioAgendado.objects.filter(ativo=True).count()
+    email_ready = all(
+        [
+            _is_configured_value(getattr(settings, 'EMAIL_HOST', '')),
+            _is_configured_value(getattr(settings, 'EMAIL_HOST_USER', '')),
+            _is_configured_value(getattr(settings, 'EMAIL_HOST_PASSWORD', '')),
+        ]
+    )
+
+    campaigns_total = CampanhaInventarioFisico.objects.count()
+    active_campaigns = CampanhaInventarioFisico.objects.filter(status='em_andamento').count()
+    qr_ready = _is_configured_value(getattr(settings, 'ITAM_QR_BASE_URL', ''))
+    system_components_ready = SystemHealthComponent.objects.exists()
+    critical_components = SystemHealthComponent.objects.filter(status=SystemHealthStatus.CRITICAL).count()
+    documents_total = DocumentoEquipamento.objects.count()
+
+    location_percent = round((assets_with_location / total_assets) * 100) if total_assets else 0
+    lifecycle_percent = round((assets_with_lifecycle / total_assets) * 100) if total_assets else 0
+    agent_binding_percent = round((bound_agents / active_agents) * 100) if active_agents else 0
+
+    steps = [
+        {
+            'icon': 'fa-shield-halved',
+            'title': 'Acesso e 2FA',
+            'done': admin_count > 0 and admins_without_2fa == 0,
+            'summary': 'Administradores protegidos antes de restaurar backup ou executar acoes criticas.',
+            'metric': f'{admin_count} admin(s)',
+            'detail': 'Todos com 2FA ativo' if admins_without_2fa == 0 else f'{admins_without_2fa} admin(s) sem 2FA',
+            'url': reverse('lista_usuarios'),
+            'action': 'Revisar usuarios',
+        },
+        {
+            'icon': 'fa-sitemap',
+            'title': 'Estrutura operacional',
+            'done': total_assets > 0 and location_percent >= 80,
+            'summary': 'Patrimonios com site, setor e local para busca, inventario fisico e auditoria.',
+            'metric': f'{location_percent}% localizados',
+            'detail': f'{assets_with_location} de {total_assets} ativo(s)',
+            'url': reverse('equipamentos'),
+            'action': 'Abrir equipamentos',
+        },
+        {
+            'icon': 'fa-calendar-check',
+            'title': 'Ciclo de vida',
+            'done': total_assets > 0 and lifecycle_percent >= 80,
+            'summary': 'Compra, valor, fornecedor e garantia alimentados para prever troca e custo.',
+            'metric': f'{lifecycle_percent}% completos',
+            'detail': f'{documents_total} documento(s) anexado(s)',
+            'url': reverse('lifecycle_dashboard'),
+            'action': 'Ver ciclo de vida',
+        },
+        {
+            'icon': 'fa-laptop-code',
+            'title': 'Agente Windows',
+            'done': active_agents > 0 and unsigned_agents == 0 and active_divergences == 0,
+            'summary': 'Telemetria vinculada por token, divergencias claras e versao do agente controlada.',
+            'metric': f'{online_assets} online',
+            'detail': f'{active_divergences} divergencia(s), {outdated_agents} atualizacao(oes) pendente(s)',
+            'url': reverse('asset_health'),
+            'action': 'Ver saude dos ativos',
+        },
+        {
+            'icon': 'fa-database',
+            'title': 'Backup e restauracao',
+            'done': bool(latest_backup) and bool(latest_restore_validation),
+            'summary': 'Retencao, horarios, ponto restauravel e ultimo teste de restauracao registrados.',
+            'metric': f'{backup_configuration.retention_days} dia(s)',
+            'detail': (
+                f'Ultimo backup em {timezone.localtime(latest_backup.created_at).strftime("%d/%m/%Y %H:%M")}'
+                if latest_backup
+                else 'Nenhum backup completo encontrado'
+            ),
+            'url': reverse('backup_configuration'),
+            'action': 'Abrir backups',
+        },
+        {
+            'icon': 'fa-heart-pulse',
+            'title': 'Saude do sistema',
+            'done': system_components_ready and critical_components == 0,
+            'summary': 'PostgreSQL, Redis, Celery, disco e backup acompanhados em uma tela propria.',
+            'metric': 'Sem criticos' if critical_components == 0 else f'{critical_components} critico(s)',
+            'detail': 'Monitoramento registrado' if system_components_ready else 'Execute a primeira verificacao',
+            'url': reverse('system_health'),
+            'action': 'Ver sistema',
+        },
+        {
+            'icon': 'fa-envelope-open-text',
+            'title': 'Relatorios automaticos',
+            'done': email_ready and active_reports > 0,
+            'summary': 'Resumos semanais ou mensais enviados por email e registrados no historico.',
+            'metric': f'{active_reports} ativo(s)',
+            'detail': 'Email configurado' if email_ready else 'Configurar SMTP',
+            'url': reverse('relatorios_agendados'),
+            'action': 'Configurar relatorios',
+        },
+        {
+            'icon': 'fa-qrcode',
+            'title': 'QR e inventario fisico',
+            'done': qr_ready and campaigns_total > 0,
+            'summary': 'Campanhas por site ou setor para achar ausentes, desconhecidos e local divergente.',
+            'metric': f'{campaigns_total} campanha(s)',
+            'detail': f'{active_campaigns} em andamento',
+            'url': reverse('campanhas_inventario_fisico'),
+            'action': 'Abrir campanhas',
+        },
+    ]
+
+    completed_steps = sum(1 for step in steps if step['done'])
+    readiness_percent = round((completed_steps / len(steps)) * 100)
+    next_step = _first_admin_next_step(steps)
+
+    context = {
+        'steps': steps,
+        'completed_steps': completed_steps,
+        'readiness_percent': readiness_percent,
+        'next_step': next_step,
+        'total_steps': len(steps),
+        'summary_cards': [
+            {'label': 'Ativos cadastrados', 'value': total_assets, 'icon': 'fa-boxes-stacked'},
+            {'label': 'Ativos monitorados', 'value': monitored_assets, 'icon': 'fa-satellite-dish'},
+            {'label': 'Agentes vinculados', 'value': f'{agent_binding_percent}%', 'icon': 'fa-link'},
+            {'label': 'Relatorios ativos', 'value': active_reports, 'icon': 'fa-paper-plane'},
+        ],
+        'reports_total': reports_total,
+    }
+    return render(request, 'dashboard/primeiros_passos.html', context)
+
+
+@login_required
+def decision_center_view(request):
+    if not request.user.is_operacional:
+        messages.error(request, 'Acesso negado.')
+        return redirect('dashboard')
+    return render(request, 'dashboard/decision_center.html', build_decision_center())
+
+
+@login_required
+def executar_relatorio_agendado_view(request, pk):
+    if not request.user.is_admin:
+        messages.error(request, 'Acesso negado.')
+        return redirect('relatorios')
+    if request.method != 'POST':
+        return redirect('relatorios_agendados')
+
+    relatorio = get_object_or_404(RelatorioAgendado, pk=pk)
+    execucao = enviar_relatorio_agendado(relatorio)
+    if execucao.status == StatusExecucaoRelatorio.SUCESSO:
+        messages.success(request, 'Relatorio enviado e registrado.')
+    else:
+        messages.error(request, f'Falha ao enviar relatorio: {execucao.erro}')
+    return redirect('relatorios_agendados')
+
+
+@login_required
+def alternar_relatorio_agendado_view(request, pk):
+    if not request.user.is_admin:
+        messages.error(request, 'Acesso negado.')
+        return redirect('relatorios')
+    if request.method != 'POST':
+        return redirect('relatorios_agendados')
+
+    relatorio = get_object_or_404(RelatorioAgendado, pk=pk)
+    relatorio.ativo = not relatorio.ativo
+    relatorio.atualizado_por = request.user
+    relatorio.save(update_fields=['ativo', 'atualizado_por', 'updated_at'])
+    messages.success(request, 'Agendamento atualizado.')
+    return redirect('relatorios_agendados')
 
 
 def _backup_chart(backup_sets):
@@ -578,6 +784,8 @@ SYSTEM_HEALTH_COMPONENT_KEYS = ['database', 'redis', 'celery', 'disk', 'backup']
 
 
 def _agent_version(equipment):
+    if equipment.last_telemetria_agente and equipment.last_telemetria_agente.versao_agente:
+        return equipment.last_telemetria_agente.versao_agente
     payload = equipment.last_telemetria_payload if isinstance(equipment.last_telemetria_payload, dict) else {}
     metadata = {}
     if equipment.last_telemetria_agente and isinstance(equipment.last_telemetria_agente.metadata, dict):
@@ -594,6 +802,204 @@ def _metric_by_key(health, key):
         if metric['key'] == key:
             return metric
     return None
+
+
+def _asset_priority_item(kind, severity, title, description, action_label, url, icon, equipment=None, count=None):
+    return {
+        'kind': kind,
+        'severity': severity,
+        'title': title,
+        'description': description,
+        'action_label': action_label,
+        'url': url,
+        'icon': icon,
+        'equipment': equipment,
+        'count': count,
+    }
+
+
+def _document_gap_queryset():
+    invoice = DocumentoEquipamento.objects.filter(
+        equipamento_id=OuterRef('pk'),
+        tipo=TipoDocumentoEquipamento.NOTA_FISCAL,
+    )
+    return (
+        Equipamento.objects.exclude(status=StatusEquipamento.DESCARTADO)
+        .select_related('responsavel')
+        .annotate(has_invoice=Exists(invoice))
+        .filter(
+            Q(has_invoice=False)
+            | Q(data_aquisicao__isnull=True)
+            | Q(valor_aquisicao__isnull=True)
+            | Q(fornecedor='')
+            | Q(garantia_ate__isnull=True)
+        )
+    )
+
+
+def _asset_operational_priorities(assets_qs, active_divergences, assets):
+    priorities = []
+    offline_assets = [asset for asset in assets if asset['heartbeat_status'] == SystemHealthStatus.CRITICAL]
+    warning_assets = [
+        asset
+        for asset in assets
+        if asset['health']['status'] in {SystemHealthStatus.WARNING, SystemHealthStatus.CRITICAL}
+        and asset not in offline_assets
+    ]
+    lifecycle_alerts = list(
+        AlertaCicloVida.objects
+        .filter(ativo=True, equipamento__tipo__in=ASSET_HEALTH_TYPES)
+        .select_related('equipamento')
+        .order_by('severidade', '-atualizado_em')[:6]
+    )
+    document_gaps = list(_document_gap_queryset().filter(tipo__in=ASSET_HEALTH_TYPES).order_by('id_patrimonio')[:6])
+
+    for asset in offline_assets[:4]:
+        equipment = asset['equipment']
+        last_seen = equipment.last_seen_at
+        if last_seen:
+            when = timezone.localtime(last_seen).strftime('%d/%m/%Y %H:%M')
+            description = f'Ultimo sinal recebido em {when}. Verifique se o agente esta rodando e se o notebook esta ligado.'
+        else:
+            description = 'Este ativo nunca enviou heartbeat. Instale ou revise o agente Windows vinculado ao patrimonio.'
+        priorities.append(
+            _asset_priority_item(
+                'heartbeat',
+                'critical',
+                f'{equipment.id_patrimonio} sem heartbeat',
+                description,
+                'Abrir diagnostico',
+                reverse('detalhe_equipamento', args=[equipment.id_patrimonio]) + '#inventory-title',
+                'fa-heart-pulse',
+                equipment=equipment,
+            )
+        )
+
+    if active_divergences.exists():
+        first = active_divergences.select_related('equipamento').order_by('-ultima_verificacao_em').first()
+        priorities.append(
+            _asset_priority_item(
+                'divergence',
+                'warning',
+                f'{active_divergences.count()} divergencia(s) de inventario',
+                (
+                    f'Exemplo: {first.equipamento.id_patrimonio} esta com '
+                    f'{first.get_campo_display()} diferente entre cadastro e agente.'
+                ),
+                'Ver divergencias',
+                '#asset-divergences',
+                'fa-code-compare',
+                equipment=first.equipamento,
+                count=active_divergences.count(),
+            )
+        )
+
+    for alert in lifecycle_alerts[:3]:
+        priorities.append(
+            _asset_priority_item(
+                'lifecycle',
+                alert.severidade,
+                alert.titulo,
+                alert.descricao,
+                'Abrir ciclo de vida',
+                reverse('detalhe_equipamento', args=[alert.equipamento.id_patrimonio]) + '#lifecycle-title',
+                'fa-clock-rotate-left',
+                equipment=alert.equipamento,
+            )
+        )
+
+    for equipment in document_gaps[:3]:
+        gaps = []
+        if not getattr(equipment, 'has_invoice', False):
+            gaps.append('nota fiscal')
+        if not equipment.data_aquisicao:
+            gaps.append('data de compra')
+        if equipment.valor_aquisicao is None:
+            gaps.append('valor')
+        if not equipment.fornecedor:
+            gaps.append('fornecedor')
+        if not equipment.garantia_ate:
+            gaps.append('garantia')
+        priorities.append(
+            _asset_priority_item(
+                'documents',
+                'warning',
+                f'{equipment.id_patrimonio} com cadastro incompleto',
+                f'Falta preencher: {", ".join(gaps[:4])}. Isso reduz a confianca do ciclo de vida.',
+                'Completar cadastro',
+                reverse('editar_equipamento', args=[equipment.id_patrimonio]),
+                'fa-file-circle-exclamation',
+                equipment=equipment,
+            )
+        )
+
+    for asset in warning_assets[:3]:
+        equipment = asset['equipment']
+        priorities.append(
+            _asset_priority_item(
+                'telemetry',
+                asset['health']['status'],
+                f'{equipment.id_patrimonio} com saude em atencao',
+                asset['health']['summary'],
+                'Abrir seguranca',
+                reverse('detalhe_endpoint', args=[equipment.id_patrimonio]),
+                'fa-gauge-high',
+                equipment=equipment,
+            )
+        )
+
+    seen = set()
+    deduped = []
+    for item in priorities:
+        key = (item['kind'], item['equipment'].pk if item['equipment'] else item['title'])
+        if key in seen:
+            continue
+        seen.add(key)
+        deduped.append(item)
+    return deduped[:8]
+
+
+def _asset_readiness_summary(assets_qs, monitored_qs, active_divergences):
+    today = timezone.localdate()
+    warranty_limit = today + timedelta(days=60)
+    document_gap_count = _document_gap_queryset().filter(tipo__in=ASSET_HEALTH_TYPES).count()
+    lifecycle_alert_count = AlertaCicloVida.objects.filter(ativo=True, equipamento__tipo__in=ASSET_HEALTH_TYPES).count()
+    warranties_due = assets_qs.filter(garantia_ate__gte=today, garantia_ate__lte=warranty_limit).count()
+    no_agent = assets_qs.filter(monitoramento_ativo=False).count()
+    return [
+        {
+            'label': 'Heartbeat',
+            'value': monitored_qs.count(),
+            'total': assets_qs.count(),
+            'status': 'healthy' if no_agent == 0 else 'warning',
+            'hint': f'{no_agent} ativo(s) sem monitoramento ativo.',
+            'icon': 'fa-signal',
+        },
+        {
+            'label': 'Divergencias',
+            'value': active_divergences.count(),
+            'total': None,
+            'status': 'healthy' if active_divergences.count() == 0 else 'warning',
+            'hint': 'Campos detectados pelo agente diferentes do cadastro.',
+            'icon': 'fa-code-compare',
+        },
+        {
+            'label': 'Ciclo de vida',
+            'value': lifecycle_alert_count,
+            'total': None,
+            'status': 'healthy' if lifecycle_alert_count == 0 else 'critical',
+            'hint': f'{warranties_due} garantia(s) vencendo em ate 60 dias.',
+            'icon': 'fa-arrows-rotate',
+        },
+        {
+            'label': 'Documentos',
+            'value': document_gap_count,
+            'total': None,
+            'status': 'healthy' if document_gap_count == 0 else 'warning',
+            'hint': 'Nota fiscal, fornecedor, valor, compra e garantia.',
+            'icon': 'fa-folder-open',
+        },
+    ]
 
 
 def _asset_health_context():
@@ -644,6 +1050,12 @@ def _asset_health_context():
                 'disk': _metric_by_key(health, 'disk'),
                 'battery': _metric_by_key(health, 'battery'),
                 'agent_version': _agent_version(equipment),
+                'agent_update_pending': bool(
+                    equipment.last_telemetria_agente and equipment.last_telemetria_agente.atualizacao_pendente
+                ),
+                'agent_signature_required': bool(
+                    equipment.last_telemetria_agente and equipment.last_telemetria_agente.signature_required
+                ),
             }
         )
 
@@ -655,6 +1067,8 @@ def _asset_health_context():
     health_counts = defaultdict(int)
     for asset in assets:
         health_counts[asset['health']['status']] += 1
+    priorities = _asset_operational_priorities(assets_qs, active_divergences, assets)
+    readiness = _asset_readiness_summary(assets_qs, monitored_qs, active_divergences)
     return {
         'assets': assets,
         'total_count': assets_qs.count(),
@@ -668,6 +1082,8 @@ def _asset_health_context():
         'critical_count': health_counts[SystemHealthStatus.CRITICAL],
         'unknown_count': health_counts[SystemHealthStatus.UNKNOWN],
         'stale_minutes': stale_minutes,
+        'priorities': priorities,
+        'readiness': readiness,
     }
 
 
@@ -717,7 +1133,7 @@ def system_health_view(request):
                 validation.recorded_by = request.user
                 validation.save()
                 perform_system_health_checks(source='manual')
-                messages.success(request, 'Teste de restauracao registrado.')
+                messages.success(request, 'Validacao de restauracao registrada.')
                 return redirect('system_health')
 
     components = list(SystemHealthComponent.objects.filter(component_key__in=SYSTEM_HEALTH_COMPONENT_KEYS))

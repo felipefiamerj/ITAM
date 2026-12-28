@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} | {{ app_name }}{% endblock %}
+{% block content %}
+<section class="hero-surface mb-4">
+  <div class="d-flex justify-content-between align-items-start gap-4 flex-wrap">
+    <div>
+      <div class="hero-kicker"><i class="fa-solid fa-key"></i> Agente Windows</div>
+      <h1 class="hero-title mb-2">{{ title }}</h1>
+      <p class="hero-text mb-0">Crie um token exclusivo para uma instalação do agente e vincule ao patrimônio correto.</p>
+    </div>
+    <a class="btn btn-light btn-lg" href="{% url 'agentes_monitoramento' %}">
+      <i class="fa-solid fa-arrow-left me-1"></i>Voltar
+    </a>
+  </div>
+</section>
+
+{% if agente %}
+  <section class="card app-card mb-4">
+    <div class="card-body p-4">
+      <div class="section-kicker">Token gerado</div>
+      <h2 class="h5 mb-3">Configure este token no agente Windows</h2>
+      <code class="agent-token-box">{{ token_gerado }}</code>
+      <p class="text-muted small mt-3 mb-0">Depois de sair desta tela, use rotação de token se precisar gerar outro.</p>
+    </div>
+  </section>
+{% endif %}
+
+<div class="card app-card">
+  <div class="card-body p-4">
+    <form method="post" class="row g-3">
+      {% csrf_token %}
+      {% for field in form %}
+        <div class="{% if field.name == 'ativo' %}col-12{% else %}col-md-6{% endif %}">
+          {% if field.field.widget.input_type == 'checkbox' %}
+            <div class="form-check mt-4">
+              {{ field }}
+              <label class="form-check-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+            </div>
+          {% else %}
+            {{ field.label_tag }}
+            {{ field }}
+          {% endif %}
+          {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+          {% for error in field.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+        </div>
+      {% endfor %}
+      {% if form.non_field_errors %}
+        <div class="col-12">
+          <div class="alert alert-danger mb-0">{{ form.non_field_errors }}</div>
+        </div>
+      {% endif %}
+      <div class="col-12 d-flex gap-2 flex-wrap">
+        <button class="btn btn-primary" type="submit">
+          <i class="fa-solid fa-check me-1"></i>Criar token
+        </button>
+        <a class="btn btn-outline-secondary" href="{% url 'agentes_monitoramento' %}">Cancelar</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

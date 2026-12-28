@@ -1,4 +1,4 @@
--- FIAME System
+-- ITAM FIAME
 -- Script de apoio para ambientes MySQL.
 -- Este projeto está configurado para usar o banco itam_db.
 

@@ -50,7 +50,7 @@ def send_corporate_notification(titulo, mensagem='', link='', *, audience='opera
 
 def build_webhook_payload(provider, titulo, mensagem='', link='', *, audience='operacional'):
     absolute_link = _absolute_link(link)
-    app_name = getattr(settings, 'APP_NAME', 'FIAME System')
+    app_name = getattr(settings, 'APP_NAME', 'ITAM FIAME')
     title = f'{app_name}: {titulo}'
     text = _message_text(mensagem, absolute_link)
 

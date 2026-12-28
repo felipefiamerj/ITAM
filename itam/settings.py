@@ -1,4 +1,4 @@
-"""FIAME System - IT Asset Management."""
+"""ITAM FIAME - IT Asset Management."""
 
 import os
 import sys
@@ -119,9 +119,9 @@ def _database_config_from_url(database_url):
     return database
 
 DJANGO_ENV = config('DJANGO_ENV', default='development').strip().lower()
-APP_NAME = config('APP_NAME', default='FIAME System')
-APP_SHORT_NAME = config('APP_SHORT_NAME', default='FIAME')
-APP_STATIC_VERSION = config('APP_STATIC_VERSION', default='20260817-2fa')
+APP_NAME = config('APP_NAME', default='ITAM FIAME')
+APP_SHORT_NAME = config('APP_SHORT_NAME', default='ITAM FIAME')
+APP_STATIC_VERSION = config('APP_STATIC_VERSION', default='20260824-journeys')
 
 SECRET_KEY = config('SECRET_KEY', default='')
 if not SECRET_KEY:
@@ -160,7 +160,6 @@ INSTALLED_APPS = [
     'widget_tweaks',
     'django_filters',
     'auditlog',
-    'guardian',
     'import_export',
     'django_celery_beat',
     'django_celery_results',
@@ -173,6 +172,7 @@ INSTALLED_APPS = [
     'dashboard.apps.DashboardConfig',
     'ia.apps.IaConfig',
     'notifications.apps.NotificationsConfig',
+    'jornadas.apps.JornadasConfig',
 ]
 
 MIDDLEWARE = [
@@ -266,7 +266,6 @@ AUTH_USER_MODEL = 'accounts.Usuario'
 AUTHENTICATION_BACKENDS = [
     'accounts.backends.MatriculaBackend',
     'django.contrib.auth.backends.ModelBackend',
-    'guardian.backends.ObjectPermissionBackend',
 ]
 
 LOGIN_URL = '/accounts/login/'
@@ -340,9 +339,21 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'equipamentos.verificar_monitoramento',
         'schedule': crontab(minute='*/5'),
     },
+    'itam-verificar-conformidade-endpoints': {
+        'task': 'equipamentos.verificar_conformidade_endpoints',
+        'schedule': crontab(minute=20),
+    },
     'itam-verificar-ciclo-vida-diario': {
         'task': 'equipamentos.verificar_ciclo_vida',
         'schedule': crontab(hour=7, minute=30),
+    },
+    'itam-verificar-licencas-diario': {
+        'task': 'equipamentos.verificar_licencas_software',
+        'schedule': crontab(hour=7, minute=45),
+    },
+    'itam-resumo-conformidade-diario': {
+        'task': 'equipamentos.resumo_conformidade',
+        'schedule': crontab(hour=8, minute=0),
     },
     'itam-verificar-sla-chamados': {
         'task': 'chamados.verificar_sla_chamados',
@@ -355,6 +366,14 @@ CELERY_BEAT_SCHEDULE = {
     'itam-verificar-saude-sistema': {
         'task': 'dashboard.verificar_saude_sistema',
         'schedule': crontab(minute='*/5'),
+    },
+    'itam-enviar-relatorios-agendados': {
+        'task': 'dashboard.enviar_relatorios_agendados',
+        'schedule': crontab(minute='*/15'),
+    },
+    'itam-verificar-jornadas-atrasadas': {
+        'task': 'jornadas.verificar_atrasos',
+        'schedule': crontab(hour=8, minute=15),
     },
 }
 if ITAM_TERMO_ASSINATURA_COBRANCA_AUTOMATICA:
@@ -510,6 +529,9 @@ ITAM_TWO_FACTOR_ISSUER = config('ITAM_TWO_FACTOR_ISSUER', default=APP_NAME)
 ITAM_TWO_FACTOR_VALID_WINDOW = config('ITAM_TWO_FACTOR_VALID_WINDOW', default=1, cast=int)
 ITAM_TWO_FACTOR_TRUST_DAYS = config('ITAM_TWO_FACTOR_TRUST_DAYS', default=30, cast=int)
 ITAM_MONITORING_ALERT_COOLDOWN_MINUTES = config('ITAM_MONITORING_ALERT_COOLDOWN_MINUTES', default=30, cast=int)
+ITAM_AGENT_REQUIRE_ASSET_BINDING = config('ITAM_AGENT_REQUIRE_ASSET_BINDING', default=True, cast=bool)
+ITAM_AGENT_SIGNATURE_WINDOW_SECONDS = config('ITAM_AGENT_SIGNATURE_WINDOW_SECONDS', default=300, cast=int)
+ITAM_WINDOWS_AGENT_EXPECTED_VERSION = config('ITAM_WINDOWS_AGENT_EXPECTED_VERSION', default='2026.3')
 ITAM_SLA_ETAPA_MINUTOS = config(
     'ITAM_SLA_ETAPA_MINUTOS',
     default='solicitado:240,triagem:240,aguardando_estoque:1440,aguardando_aprovacao:1440,aprovado_para_retirada:480,em_separacao:480,pronto_para_entrega:480',

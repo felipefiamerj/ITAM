@@ -1,4 +1,5 @@
 import csv
+import hashlib
 import io
 import re
 import unicodedata
@@ -11,7 +12,15 @@ from django.utils import timezone
 
 from accounts.models import Usuario
 
-from .models import CondicaoEquipamento, EntradaLote, Equipamento, StatusEquipamento, TipoEquipamento
+from .models import (
+    CondicaoEquipamento,
+    EntradaLote,
+    Equipamento,
+    MotivoVersaoPassaporte,
+    StatusEquipamento,
+    TipoEquipamento,
+)
+from .passport import issue_passport_version
 
 BATCH_SIZE = 1000
 MAX_ERROR_LINES = 200
@@ -90,6 +99,12 @@ def aplicar_movimentacao_equipamento(equipamento, movimentacao):
         equipamento.data_atribuicao = timezone.now()
 
     equipamento.save()
+    issue_passport_version(
+        equipamento,
+        user=movimentacao.realizado_por,
+        reason=MotivoVersaoPassaporte.MOVIMENTACAO,
+        summary=f'{movimentacao.get_tipo_display()}: {movimentacao.descricao}',
+    )
 
 
 def _normalize_key(value):
@@ -250,7 +265,7 @@ def _prepare_row(row, responsavel_lookup):
     }
 
 
-def _process_batch(batch_rows, responsavel_lookup, criado_por):
+def _process_batch(batch_rows, responsavel_lookup, criado_por, lote):
     prepared = {}
     errors = 0
     error_lines = []
@@ -282,6 +297,7 @@ def _process_batch(batch_rows, responsavel_lookup, criado_por):
         if equipamento is None:
             equipamento = Equipamento(**data)
             equipamento.criado_por = criado_por
+            equipamento.lote_origem = lote
             equipamento.created_at = agora
             equipamento.updated_at = agora
             to_create.append(equipamento)
@@ -355,7 +371,9 @@ def importar_equipamentos_csv(arquivo, criado_por=None, descricao=''):
 
     try:
         with lote.arquivo.open('rb') as handle:
-            csv_text = _read_uploaded_csv(handle)
+            raw_data = handle.read()
+        lote.arquivo_sha256 = hashlib.sha256(raw_data).hexdigest()
+        csv_text = _read_uploaded_csv(io.BytesIO(raw_data))
 
         reader = csv.DictReader(io.StringIO(csv_text))
         if not reader.fieldnames:
@@ -368,7 +386,7 @@ def importar_equipamentos_csv(arquivo, criado_por=None, descricao=''):
             total_linhas += 1
             batch_rows.append((line_number, row))
             if len(batch_rows) >= BATCH_SIZE:
-                resultado = _process_batch(batch_rows, responsavel_lookup, criado_por)
+                resultado = _process_batch(batch_rows, responsavel_lookup, criado_por, lote)
                 total_criados += resultado['created']
                 total_atualizados += resultado['updated']
                 total_erros += resultado['errors']
@@ -376,7 +394,7 @@ def importar_equipamentos_csv(arquivo, criado_por=None, descricao=''):
                 batch_rows = []
 
         if batch_rows:
-            resultado = _process_batch(batch_rows, responsavel_lookup, criado_por)
+            resultado = _process_batch(batch_rows, responsavel_lookup, criado_por, lote)
             total_criados += resultado['created']
             total_atualizados += resultado['updated']
             total_erros += resultado['errors']
@@ -384,15 +402,28 @@ def importar_equipamentos_csv(arquivo, criado_por=None, descricao=''):
 
         lote.total_itens = total_linhas
         lote.itens_importados = total_criados + total_atualizados
+        lote.itens_criados = total_criados
+        lote.itens_atualizados = total_atualizados
         lote.itens_com_erro = total_erros
         lote.status = 'concluido'
         lote.log_erros = '\n'.join(error_lines[:MAX_ERROR_LINES])
-        lote.save(update_fields=['total_itens', 'itens_importados', 'itens_com_erro', 'status', 'log_erros'])
+        lote.save(
+            update_fields=[
+                'total_itens',
+                'itens_importados',
+                'itens_criados',
+                'itens_atualizados',
+                'itens_com_erro',
+                'arquivo_sha256',
+                'status',
+                'log_erros',
+            ]
+        )
     except Exception as exc:
         lote.total_itens = total_linhas
         lote.status = 'erro'
         lote.log_erros = str(exc)
-        lote.save(update_fields=['total_itens', 'status', 'log_erros'])
+        lote.save(update_fields=['total_itens', 'arquivo_sha256', 'status', 'log_erros'])
         raise
 
     return {

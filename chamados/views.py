@@ -22,7 +22,7 @@ from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import Image as RLImage
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import KeepInFrame, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from accounts.models import NivelAcesso, Usuario
 from notifications.services import notificar_time_operacional, notificar_usuarios
@@ -483,7 +483,8 @@ def _contexto_detalhe_chamado(request, chamado, entrega_form=None):
         'chamado': chamado,
         'pode_gerenciar_chamado': _pode_gerenciar_chamado(request.user),
         'pode_editar_chamado': _pode_editar_chamado(request.user, chamado),
-        'pode_excluir_chamado': _pode_excluir_chamado(request.user),
+        'pode_excluir_chamado': _pode_excluir_chamado(request.user)
+        and chamado.status not in {StatusChamado.ENCERRADO, StatusChamado.CANCELADO},
         'acoes_fluxo': acoes_fluxo,
         'fluxo_etapas': fluxo_etapas,
         'fluxo_etapa_indice': etapa_atual_indice + 1,
@@ -518,6 +519,12 @@ def lista_chamados(request):
     q = request.GET.get('q', '')
     status = request.GET.get('status', '')
     sla = request.GET.get('sla', '').strip()
+    prioridade = request.GET.get('prioridade', '').strip()
+    tipo = request.GET.get('tipo', '').strip()
+    site = request.GET.get('site', '').strip()
+    setor = request.GET.get('setor', '').strip()
+    data_inicio = parse_date(request.GET.get('data_inicio', ''))
+    data_fim = parse_date(request.GET.get('data_fim', ''))
     if q:
         qs = qs.filter(
             Q(titulo__icontains=q)
@@ -538,6 +545,37 @@ def lista_chamados(request):
         qs = qs.filter(status=status)
     if sla:
         qs = _sla_queryset_filter(qs, sla)
+    if prioridade:
+        qs = qs.filter(prioridade=prioridade)
+    if tipo:
+        qs = qs.filter(
+            Q(equipamento__tipo=tipo)
+            | Q(itens_solicitados__tipo_equipamento=tipo)
+            | Q(tipo_equipamento_solicitado=tipo)
+        ).distinct()
+    if site == '__blank__':
+        qs = qs.filter(
+            Q(destinatario__site='')
+            | Q(destinatario__site__isnull=True)
+            | Q(solicitante__site='')
+            | Q(solicitante__site__isnull=True)
+        )
+    elif site:
+        qs = qs.filter(Q(destinatario__site=site) | Q(solicitante__site=site) | Q(equipamento__site=site))
+    if setor == '__blank__':
+        qs = qs.filter(
+            Q(destinatario__setor='')
+            | Q(destinatario__setor__isnull=True)
+            | Q(solicitante__setor='')
+            | Q(solicitante__setor__isnull=True)
+        )
+    elif setor:
+        qs = qs.filter(Q(destinatario__setor=setor) | Q(solicitante__setor=setor) | Q(equipamento__setor=setor))
+    if data_inicio:
+        qs = qs.filter(created_at__date__gte=data_inicio)
+    if data_fim:
+        qs = qs.filter(created_at__date__lte=data_fim)
+    qs = qs.distinct()
 
     status_breakdown = {
         item['status']: item['total']
@@ -647,6 +685,12 @@ def lista_chamados(request):
             'status_cards': status_cards,
             'sla': sla,
             'sla_breakdown': sla_breakdown,
+            'prioridade': prioridade,
+            'tipo': tipo,
+            'site': site,
+            'setor': setor,
+            'data_inicio': data_inicio,
+            'data_fim': data_fim,
         },
     )
 
@@ -1034,18 +1078,22 @@ def excluir_chamado(request, pk):
         pk=pk,
     )
     if not _pode_excluir_chamado(request.user):
-        messages.error(request, 'Somente administradores podem excluir chamados.')
+        messages.error(request, 'Somente administradores podem cancelar chamados.')
         return redirect('detalhe_chamado', pk=chamado.pk)
 
     try:
-        total_reservas = excluir_chamado_administrativo(chamado=chamado, usuario=request.user)
+        total_reservas = excluir_chamado_administrativo(
+            chamado=chamado,
+            usuario=request.user,
+            motivo=request.POST.get('motivo_cancelamento', ''),
+        )
     except ValidationError as exc:
-        messages.error(request, exc.messages[0] if exc.messages else 'Nao foi possivel excluir o chamado.')
+        messages.error(request, exc.messages[0] if exc.messages else 'Nao foi possivel cancelar o chamado.')
         return redirect('detalhe_chamado', pk=chamado.pk)
 
     messages.success(
         request,
-        f'Chamado #{pk} excluido. {total_reservas} reserva(s) ativa(s) foram devolvidas ao estoque.',
+        f'Chamado #{pk} cancelado e arquivado. {total_reservas} reserva(s) ativa(s) foram devolvidas ao estoque.',
     )
     return redirect('chamados')
 
@@ -1384,16 +1432,16 @@ def _pdf_tabela(headers, rows, widths, styles):
                 ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#134a8b')),
                 ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
                 ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
-                ('FONTSIZE', (0, 0), (-1, -1), 9),
-                ('LEADING', (0, 0), (-1, -1), 11),
+                ('FONTSIZE', (0, 0), (-1, -1), 6.5),
+                ('LEADING', (0, 0), (-1, -1), 7.5),
                 ('GRID', (0, 0), (-1, -1), 0.35, colors.HexColor('#d0d7e2')),
                 ('BACKGROUND', (0, 1), (-1, -1), colors.whitesmoke),
                 ('VALIGN', (0, 0), (-1, -1), 'TOP'),
                 ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.whitesmoke, colors.HexColor('#edf3fb')]),
-                ('LEFTPADDING', (0, 0), (-1, -1), 6),
-                ('RIGHTPADDING', (0, 0), (-1, -1), 6),
-                ('TOPPADDING', (0, 0), (-1, -1), 4),
-                ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
+                ('LEFTPADDING', (0, 0), (-1, -1), 3),
+                ('RIGHTPADDING', (0, 0), (-1, -1), 3),
+                ('TOPPADDING', (0, 0), (-1, -1), 2),
+                ('BOTTOMPADDING', (0, 0), (-1, -1), 2),
             ]
         )
     )
@@ -1448,12 +1496,12 @@ def termo_chamado_pdf(request, pk):
     doc = SimpleDocTemplate(
         buffer,
         pagesize=A4,
-        rightMargin=18 * mm,
-        leftMargin=18 * mm,
-        topMargin=18 * mm,
-        bottomMargin=18 * mm,
+        rightMargin=8 * mm,
+        leftMargin=8 * mm,
+        topMargin=8 * mm,
+        bottomMargin=8 * mm,
         title=f'Termo de responsabilidade - Chamado #{chamado.pk}',
-        author=getattr(django_settings, 'APP_NAME', 'FIAME System'),
+        author=getattr(django_settings, 'APP_NAME', 'ITAM FIAME'),
     )
 
     styles = getSampleStyleSheet()
@@ -1462,10 +1510,10 @@ def termo_chamado_pdf(request, pk):
             name='PdfTitle',
             parent=styles['Title'],
             fontName='Helvetica-Bold',
-            fontSize=18,
-            leading=22,
+            fontSize=13,
+            leading=15,
             textColor=colors.HexColor('#102033'),
-            spaceAfter=10,
+            spaceAfter=4,
         )
     )
     styles.add(
@@ -1473,10 +1521,10 @@ def termo_chamado_pdf(request, pk):
             name='PdfSubtitle',
             parent=styles['BodyText'],
             fontName='Helvetica',
-            fontSize=10,
-            leading=13,
+            fontSize=7,
+            leading=8.5,
             textColor=colors.HexColor('#607084'),
-            spaceAfter=8,
+            spaceAfter=3,
         )
     )
     styles.add(
@@ -1484,11 +1532,11 @@ def termo_chamado_pdf(request, pk):
             name='PdfSection',
             parent=styles['Heading2'],
             fontName='Helvetica-Bold',
-            fontSize=11,
-            leading=13,
+            fontSize=8,
+            leading=9,
             textColor=colors.HexColor('#134a8b'),
-            spaceBefore=8,
-            spaceAfter=6,
+            spaceBefore=3,
+            spaceAfter=2,
         )
     )
     styles.add(
@@ -1496,9 +1544,10 @@ def termo_chamado_pdf(request, pk):
             name='PdfBody',
             parent=styles['BodyText'],
             fontName='Helvetica',
-            fontSize=9,
-            leading=12,
+            fontSize=6.5,
+            leading=7.5,
             textColor=colors.HexColor('#2c3340'),
+            spaceAfter=1,
         )
     )
     styles.add(
@@ -1506,8 +1555,8 @@ def termo_chamado_pdf(request, pk):
             name='PdfTableHeader',
             parent=styles['BodyText'],
             fontName='Helvetica-Bold',
-            fontSize=9,
-            leading=11,
+            fontSize=6.5,
+            leading=7,
         )
     )
     styles.add(
@@ -1515,8 +1564,8 @@ def termo_chamado_pdf(request, pk):
             name='PdfTableCell',
             parent=styles['BodyText'],
             fontName='Helvetica',
-            fontSize=8.5,
-            leading=10,
+            fontSize=6.3,
+            leading=7,
         )
     )
 
@@ -1548,7 +1597,7 @@ def termo_chamado_pdf(request, pk):
         _pdf_paragrafo(f'Termo de responsabilidade - Chamado #{chamado.pk}', styles['PdfTitle']),
         _pdf_paragrafo(
             (
-                f'Documento gerado automaticamente pelo {getattr(django_settings, "APP_NAME", "FIAME System")} '
+                f'Documento gerado automaticamente pelo {getattr(django_settings, "APP_NAME", "ITAM FIAME")} '
                 'para formalizar entrega, recolhimento ou troca de equipamentos.'
             ),
             styles['PdfSubtitle'],
@@ -1569,7 +1618,7 @@ def termo_chamado_pdf(request, pk):
             [52 * mm, 120 * mm],
             styles,
         ),
-        Spacer(1, 4 * mm),
+        Spacer(1, 1.5 * mm),
         _pdf_paragrafo('Dados do colaborador', styles['PdfSection']),
         _pdf_tabela(
             ['Campo', 'Valor'],
@@ -1584,7 +1633,7 @@ def termo_chamado_pdf(request, pk):
             [52 * mm, 120 * mm],
             styles,
         ),
-        Spacer(1, 4 * mm),
+        Spacer(1, 1.5 * mm),
         _pdf_paragrafo('Itens solicitados', styles['PdfSection']),
         _pdf_tabela(
             ['Item', 'Qtd', 'Observação', 'Equipamento', 'Entregue por', 'Data'],
@@ -1597,7 +1646,7 @@ def termo_chamado_pdf(request, pk):
     if rec_rows:
         story.extend(
             [
-                Spacer(1, 4 * mm),
+                Spacer(1, 1.5 * mm),
                 _pdf_paragrafo('Dados do equipamento recolhido', styles['PdfSection']),
                 _pdf_tabela(
                     ['Patrimônio', 'Tipo', 'Responsável', 'Data'],
@@ -1610,19 +1659,39 @@ def termo_chamado_pdf(request, pk):
 
     story.extend(
         [
-            Spacer(1, 5 * mm),
+            Spacer(1, 1.5 * mm),
             _pdf_paragrafo('Termo de responsabilidade', styles['PdfSection']),
             _pdf_paragrafo(
                 'O integrante é responsável por manter os equipamentos corporativos em bom estado de conservação e limpeza.',
                 styles['PdfBody'],
             ),
-            _pdf_paragrafo('1. É proibido utilizar aplicativos sem licenciamento válido.', styles['PdfBody']),
+            _pdf_paragrafo(
+                '1. É proibido utilizar aplicativos sem licenciamento válido, piratas ou ilícitos.',
+                styles['PdfBody'],
+            ),
             _pdf_paragrafo('2. Não é permitida a fixação de adesivos ou adereços nos equipamentos.', styles['PdfBody']),
-            _pdf_paragrafo('3. Mudanças de responsabilidade devem ser comunicadas ao time de Tecnologia.', styles['PdfBody']),
-            _pdf_paragrafo('4. Em caso de desligamento ou desnecessidade, os itens devem ser devolvidos.', styles['PdfBody']),
-            _pdf_paragrafo('5. Furto, roubo ou perda devem ser comunicados pelos canais oficiais.', styles['PdfBody']),
-            _pdf_paragrafo('6. O equipamento deve ser devolvido sem contas, senhas ou vínculos ativos.', styles['PdfBody']),
-            Spacer(1, 6 * mm),
+            _pdf_paragrafo(
+                '3. Mudanças de responsabilidade devem ser comunicadas à área de Tecnologia pelo sistema oficial.',
+                styles['PdfBody'],
+            ),
+            _pdf_paragrafo(
+                '4. Movimentações entre áreas exigem solicitação para validação do perfil de trabalho.',
+                styles['PdfBody'],
+            ),
+            _pdf_paragrafo(
+                '5. Itens desnecessários ou vinculados a desligamento devem ser devolvidos; danos podem gerar cobrança de reposição ou reparo.',
+                styles['PdfBody'],
+            ),
+            _pdf_paragrafo('6. Furto, roubo ou perda devem ser comunicados pelos canais oficiais.', styles['PdfBody']),
+            _pdf_paragrafo(
+                '7. O equipamento deve ser devolvido sem contas, senhas, aplicativos ou vínculos ativos.',
+                styles['PdfBody'],
+            ),
+            _pdf_paragrafo(
+                '8. O integrante declara ciência e concordância com a norma corporativa de concessão de serviços de Workplace.',
+                styles['PdfBody'],
+            ),
+            Spacer(1, 1.5 * mm),
             _pdf_paragrafo('Aceite digital', styles['PdfSection']),
             _pdf_tabela(
                 ['Campo', 'Valor'],
@@ -1640,7 +1709,7 @@ def termo_chamado_pdf(request, pk):
                 [42 * mm, 132 * mm],
                 styles,
             ),
-            Spacer(1, 4 * mm),
+            Spacer(1, 1.5 * mm),
             _pdf_paragrafo('Assinaturas', styles['PdfSection']),
             _pdf_tabela(
                 ['Colaborador', 'Técnico'],
@@ -1666,13 +1735,16 @@ def termo_chamado_pdf(request, pk):
     if assinatura_imagem:
         story.extend(
             [
-                Spacer(1, 3 * mm),
+                Spacer(1, 1 * mm),
                 _pdf_paragrafo('Imagem da assinatura digital capturada', styles['PdfSection']),
                 assinatura_imagem,
             ]
         )
 
-    doc.build(story)
+    # O termo é um documento operacional de página única. O conteúdo usa um
+    # tamanho legível e só é reduzido se a quantidade de itens exigir.
+    one_page_story = KeepInFrame(doc.width, doc.height, story, mode='shrink', hAlign='LEFT', vAlign='TOP')
+    doc.build([one_page_story])
     pdf_bytes = buffer.getvalue()
     buffer.close()
 

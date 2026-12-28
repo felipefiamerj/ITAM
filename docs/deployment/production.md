@@ -1,6 +1,6 @@
 # Operacao em producao
 
-Este guia fecha o ciclo minimo de producao do FIAME System: preparar ambiente, validar deploy, subir servicos, proteger dados e observar saude.
+Este guia fecha o ciclo minimo de producao do ITAM FIAME: preparar ambiente, validar deploy, subir servicos, proteger dados e observar saude.
 
 ## 1. Preparar ambiente
 

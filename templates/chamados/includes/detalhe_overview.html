@@ -1,22 +1,184 @@
-<div class="row g-4">
-  <div class="col-lg-7">
-    <div class="card app-card h-100 mb-4">
-      <div class="card-body">
-        <div class="section-kicker mb-2">Descrição</div>
-        <p class="mb-0">{{ chamado.descricao|linebreaksbr }}</p>
-        {% if chamado.solucao %}
-          <hr>
-          <div class="section-kicker mb-2">Solução</div>
-          <p class="mb-0">{{ chamado.solucao|linebreaksbr }}</p>
-        {% endif %}
+<section class="ticket-command-grid mb-4" aria-label="Painel do chamado">
+  <article class="ticket-command-main">
+    <div class="ticket-command-head">
+      <div>
+        <div class="section-kicker">Estado atual</div>
+        <h2 class="h4 mb-1">{{ chamado.fluxo_etapa_label }}</h2>
+        <p class="text-muted mb-0">{{ chamado.fluxo_etapa_descricao }}</p>
       </div>
+      {% if chamado.status == 'encerrado' %}
+        <span class="status-pill status-pill-success">{{ chamado.get_status_display }}</span>
+      {% elif chamado.status == 'cancelado' %}
+        <span class="status-pill status-pill-warning">{{ chamado.get_status_display }}</span>
+      {% elif chamado.fluxo_etapa == 'aguardando_aprovacao' %}
+        <span class="status-pill status-pill-warning">{{ chamado.get_status_display }}</span>
+      {% elif chamado.fluxo_etapa == 'aprovado_para_retirada' %}
+        <span class="status-pill status-pill-success">{{ chamado.get_status_display }}</span>
+      {% elif chamado.fluxo_etapa == 'em_separacao' or chamado.fluxo_etapa == 'pronto_para_entrega' %}
+        <span class="status-pill status-pill-info">{{ chamado.get_status_display }}</span>
+      {% else %}
+        <span class="status-pill status-pill-neutral">{{ chamado.get_status_display }}</span>
+      {% endif %}
     </div>
 
-    <div class="card app-card">
-      <div class="card-body">
+    {% if chamado.status == 'cancelado' %}
+      <div class="ticket-callout ticket-callout-warning mt-3">
+        <div class="ticket-callout-title">Chamado cancelado e arquivado</div>
+        <p class="ticket-callout-text mb-2">{{ chamado.motivo_cancelamento|linebreaksbr }}</p>
+        <div class="small text-muted">
+          {% if chamado.cancelado_por %}Por {{ chamado.cancelado_por.nome_completo }}{% else %}Por sistema{% endif %}
+          {% if chamado.cancelado_em %} em {{ chamado.cancelado_em|date:"d/m/Y H:i" }}{% endif %}
+        </div>
+      </div>
+    {% elif chamado.fluxo_etapa == 'aguardando_aprovacao' and request.user.id == chamado.destinatario_id %}
+      <div class="ticket-callout ticket-callout-warning mt-3">
+        <div class="ticket-callout-title">Sua aprovação está pendente</div>
+        <p class="ticket-callout-text">Clique em <strong>Aprovar retirada</strong> para liberar o fluxo. Depois disso o status vai para <strong>Aprovado para retirada</strong>.</p>
+      </div>
+    {% elif chamado.fluxo_etapa == 'aguardando_aprovacao' %}
+      <div class="ticket-callout ticket-callout-warning mt-3">
+        <div class="ticket-callout-title">Chamado aguardando aprovação</div>
+        <p class="ticket-callout-text">A equipe só segue para separação depois da liberação do colaborador.</p>
+      </div>
+    {% elif assinatura_pendente %}
+      <div class="ticket-callout ticket-callout-warning mt-3">
+        <div class="ticket-callout-title">Falta assinatura do termo</div>
+        <p class="ticket-callout-text">O atendimento foi concluido, mas o colaborador ainda precisa assinar o termo digital.</p>
+      </div>
+    {% elif playbook_chamado.proxima_acao %}
+      <div class="ticket-callout ticket-callout-{{ playbook_chamado.tone }} mt-3">
+        <div class="section-kicker mb-1">Proxima acao recomendada</div>
+        <div class="ticket-callout-title">{{ playbook_chamado.proxima_acao.titulo }}</div>
+        <p class="ticket-callout-text">{{ playbook_chamado.proxima_acao.descricao }}</p>
+        {% if playbook_chamado.proxima_acao.detalhe %}
+          <div class="small text-muted mt-2">{{ playbook_chamado.proxima_acao.detalhe }}</div>
+        {% endif %}
+      </div>
+    {% else %}
+      <div class="ticket-callout ticket-callout-info mt-3">
+        <div class="ticket-callout-title">Fluxo sem bloqueio aparente</div>
+        <p class="ticket-callout-text">Acompanhe os itens, o termo e os registros abaixo para manter o chamado bem documentado.</p>
+      </div>
+    {% endif %}
+
+    {% if playbook_chamado.bloqueios %}
+      <div class="alert alert-warning py-2 mt-3 mb-0">
+        <strong>Bloqueio:</strong>
+        {% for bloqueio in playbook_chamado.bloqueios %}
+          {{ bloqueio.titulo }}{% if bloqueio.descricao %} - {{ bloqueio.descricao }}{% endif %}{% if not forloop.last %}; {% endif %}
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    {% if chamado.aprovado_por %}
+      <div class="alert alert-success py-2 mt-3 mb-0">
+        <strong>Aprovação registrada:</strong> {{ chamado.aprovado_por_label }}
+      </div>
+    {% endif %}
+
+    <div class="ticket-action-row mt-3">
+      {% if acoes_fluxo.pode_assumir %}
+        <form method="post" action="{% url 'fluxo_chamado_action' chamado.pk %}">
+          {% csrf_token %}
+          <input type="hidden" name="acao" value="assumir">
+          <button class="btn btn-primary" type="submit"><i class="fa-solid fa-user-check me-1"></i>Assumir triagem</button>
+        </form>
+      {% endif %}
+      {% if acoes_fluxo.pode_marcar_sem_estoque %}
+        <form method="post" action="{% url 'fluxo_chamado_action' chamado.pk %}">
+          {% csrf_token %}
+          <input type="hidden" name="acao" value="sem_estoque">
+          <button class="btn btn-outline-warning" type="submit"><i class="fa-solid fa-box-open me-1"></i>Marcar sem estoque</button>
+        </form>
+      {% endif %}
+      {% if acoes_fluxo.pode_enviar_para_aprovacao %}
+        <form method="post" action="{% url 'fluxo_chamado_action' chamado.pk %}">
+          {% csrf_token %}
+          <input type="hidden" name="acao" value="enviar_aprovacao">
+          <button class="btn btn-outline-primary" type="submit"><i class="fa-solid fa-paper-plane me-1"></i>Enviar para aprovacao</button>
+        </form>
+      {% endif %}
+      {% if acoes_fluxo.pode_aprovar_retirada %}
+        <form method="post" action="{% url 'fluxo_chamado_action' chamado.pk %}">
+          {% csrf_token %}
+          <input type="hidden" name="acao" value="aprovar_retirada">
+          <button class="btn btn-success" type="submit"><i class="fa-solid fa-circle-check me-1"></i>Aprovar retirada</button>
+        </form>
+      {% endif %}
+      {% if acoes_fluxo.pode_marcar_separacao %}
+        <form method="post" action="{% url 'fluxo_chamado_action' chamado.pk %}">
+          {% csrf_token %}
+          <input type="hidden" name="acao" value="separar">
+          <button class="btn btn-outline-info" type="submit"><i class="fa-solid fa-boxes-packing me-1"></i>Iniciar separacao</button>
+        </form>
+      {% endif %}
+      {% if acoes_fluxo.pode_marcar_pronto %}
+        <form method="post" action="{% url 'fluxo_chamado_action' chamado.pk %}">
+          {% csrf_token %}
+          <input type="hidden" name="acao" value="pronto">
+          <button class="btn btn-outline-success" type="submit"><i class="fa-solid fa-truck-fast me-1"></i>Pronto para entrega</button>
+        </form>
+      {% endif %}
+      {% if pode_gerenciar_chamado and playbook_chamado.reserva_inteligente_disponivel %}
+        <form method="post" action="{% url 'reserva_inteligente_estoque' %}">
+          {% csrf_token %}
+          <input type="hidden" name="chamado" value="{{ chamado.pk }}">
+          <input type="hidden" name="next" value="{{ request.get_full_path }}">
+          <button type="submit" class="btn btn-primary">
+            <i class="fa-solid fa-wand-magic-sparkles me-1" aria-hidden="true"></i>Reservar automaticamente
+          </button>
+        </form>
+      {% endif %}
+    </div>
+  </article>
+
+  <aside class="ticket-command-side" aria-label="Resumo rapido">
+    <div class="ticket-fact-grid">
+      <div class="ticket-fact">
+        <small>Colaborador</small>
+        <strong>{{ chamado.destinatario_nome_completo }}</strong>
+        <span>{{ chamado.destinatario_matricula|default:"Matricula nao informada" }}</span>
+      </div>
+      <div class="ticket-fact">
+        <small>Responsavel</small>
+        <strong>{{ chamado.responsavel.nome_completo|default:"Sem responsavel" }}</strong>
+        <span>{% if chamado.responsavel %}{{ chamado.responsavel.papel_fluxo }}{% else %}Aguardando triagem{% endif %}</span>
+      </div>
+      <div class="ticket-fact">
+        <small>SLA</small>
+        <strong>{{ chamado.sla_status_label }}</strong>
+        <span>{{ chamado.sla_restante_label }}</span>
+      </div>
+      <div class="ticket-fact">
+        <small>Itens</small>
+        <strong>{% if itens_solicitados %}{{ itens_solicitados|length }}{% else %}0{% endif %}</strong>
+        <span>{{ chamado.itens_solicitados_resumo|default:"Nenhum item" }}</span>
+      </div>
+    </div>
+  </aside>
+</section>
+
+<section class="ticket-detail-grid mb-4" aria-label="Conteudo do chamado">
+  <div class="ticket-detail-main">
+    <article class="card app-card mb-4">
+      <div class="card-body p-4">
+        <div class="section-kicker">Solicitacao</div>
+        <h2 class="h5 mb-3">Pedido e contexto</h2>
+        <div class="ticket-description-box">{{ chamado.descricao|linebreaksbr }}</div>
+        {% if chamado.solucao %}
+          <div class="ticket-solution-box mt-3">
+            <div class="section-kicker mb-2">Solucao registrada</div>
+            <p class="mb-0">{{ chamado.solucao|linebreaksbr }}</p>
+          </div>
+        {% endif %}
+      </div>
+    </article>
+
+    <article class="card app-card mb-4">
+      <div class="card-body p-4">
         <div class="d-flex justify-content-between align-items-center gap-3 flex-wrap mb-3">
           <div>
-            <div class="section-kicker">Solicitação formal</div>
+            <div class="section-kicker">Itens</div>
             <h2 class="h5 mb-0">Itens solicitados</h2>
           </div>
           <span class="status-pill status-pill-dark">{{ itens_solicitados|length }} item{{ itens_solicitados|pluralize }}</span>
@@ -34,296 +196,132 @@
           <p class="text-muted mb-0">Nenhum item solicitado foi informado neste chamado.</p>
         {% endif %}
       </div>
-    </div>
+    </article>
+
+    <details class="ticket-disclosure app-card mb-4" open>
+      <summary>
+        <span><i class="fa-solid fa-route me-2"></i>Playbook operacional</span>
+        <strong>{{ playbook_chamado.concluidas }}/{{ playbook_chamado.total }}</strong>
+      </summary>
+      <div class="ticket-disclosure-body">
+        {% include "chamados/includes/detalhe_playbook.html" %}
+      </div>
+    </details>
   </div>
 
-  <div class="col-lg-5">
-    <div class="card app-card mb-4">
-      <div class="card-body">
-        <div class="workflow-state-card mb-4">
-          <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap">
-            <div>
-              <div class="section-kicker mb-2">Estado atual</div>
-              <h2 class="h5 mb-1">{{ chamado.fluxo_etapa_label }}</h2>
-              <p class="text-muted mb-0">{{ chamado.fluxo_etapa_descricao }}</p>
-            </div>
-            <div class="d-flex flex-column align-items-start align-items-md-end gap-2">
-              {% if chamado.status == 'encerrado' %}
-                <span class="status-pill status-pill-success">{{ chamado.get_status_display }}</span>
-              {% elif chamado.fluxo_etapa == 'aguardando_aprovacao' %}
-                <span class="status-pill status-pill-warning">{{ chamado.get_status_display }}</span>
-              {% elif chamado.fluxo_etapa == 'aprovado_para_retirada' %}
-                <span class="status-pill status-pill-success">{{ chamado.get_status_display }}</span>
-              {% elif chamado.fluxo_etapa == 'em_separacao' %}
-                <span class="status-pill status-pill-info">{{ chamado.get_status_display }}</span>
-              {% else %}
-                <span class="status-pill status-pill-neutral">{{ chamado.get_status_display }}</span>
-              {% endif %}
-              <span class="status-pill status-pill-neutral">Passo {{ fluxo_etapa_indice }} de {{ fluxo_etapas_total }}</span>
-            </div>
-          </div>
-          <div class="workflow-progress mt-3" aria-hidden="true"><span data-progress-value="{{ fluxo_progresso_percent }}"></span></div>
-          <div class="workflow-state-next mt-3">
-            <div class="small text-uppercase fw-semibold text-muted mb-1">Próxima etapa</div>
-            {% if fluxo_proxima_etapa %}
-              <div class="fw-semibold">{{ fluxo_proxima_etapa.label }}</div>
-              <div class="small text-muted">{{ fluxo_proxima_etapa.description }}</div>
-            {% else %}
-              <div class="fw-semibold">Fluxo encerrado</div>
-              <div class="small text-muted">Não há próxima etapa porque o chamado já foi concluído.</div>
-            {% endif %}
-          </div>
+  <aside class="ticket-detail-aside">
+    {% if aceite_digital %}
+      <article class="ticket-callout {% if aceite_digital.is_assinado %}ticket-callout-success{% elif aceite_digital.is_expirado %}ticket-callout-warning{% else %}ticket-callout-info{% endif %} mb-4">
+        <div class="d-flex align-items-start justify-content-between gap-3 flex-wrap">
+          <div class="ticket-callout-title mb-0">Aceite digital do termo</div>
+          <span class="status-pill {% if aceite_digital.is_assinado %}status-pill-success{% elif aceite_digital.is_expirado %}status-pill-warning{% else %}status-pill-info{% endif %}">
+            {{ aceite_digital.status_operacional_label }}
+          </span>
         </div>
-
-        {% include "chamados/includes/detalhe_playbook.html" %}
-
-        {% if chamado.fluxo_etapa == 'aguardando_aprovacao' %}
-          <div class="ticket-callout ticket-callout-warning mb-3">
-            {% if request.user.id == chamado.destinatario_id %}
-              <div class="ticket-callout-title">Sua aprovação está pendente</div>
-              <p class="ticket-callout-text mb-0">Clique em <strong>Aprovar retirada</strong> para liberar o fluxo. Depois disso o status vai para <strong>Aprovado para retirada</strong>.</p>
-            {% else %}
-              <div class="ticket-callout-title">Chamado aguardando aprovação</div>
-              <p class="ticket-callout-text mb-0">A equipe só segue para separação depois da liberação do colaborador.</p>
-            {% endif %}
-          </div>
-        {% elif chamado.fluxo_etapa == 'aprovado_para_retirada' %}
-          <div class="ticket-callout ticket-callout-success mb-3">
-            <div class="ticket-callout-title">Aprovação concluída</div>
-            <p class="ticket-callout-text mb-0">A liberação já entrou no fluxo. Agora o time pode separar e preparar a entrega.</p>
-          </div>
-        {% elif chamado.fluxo_etapa == 'aguardando_estoque' %}
-          <div class="ticket-callout ticket-callout-warning mb-3">
-            <div class="ticket-callout-title">Aguardando estoque</div>
-            <p class="ticket-callout-text mb-0">O fluxo está parado até haver disponibilidade ou reposição do item solicitado.</p>
-          </div>
-        {% elif chamado.fluxo_etapa == 'pronto_para_entrega' %}
-          <div class="ticket-callout ticket-callout-info mb-3">
-            <div class="ticket-callout-title">Pronto para entrega</div>
-            <p class="ticket-callout-text mb-0">Os equipamentos estão separados e aguardam o registro final da entrega.</p>
-          </div>
-        {% elif chamado.fluxo_etapa == 'encerrado' %}
-          <div class="ticket-callout ticket-callout-success mb-3">
-            <div class="ticket-callout-title">Chamado encerrado</div>
-            <p class="ticket-callout-text mb-0">O atendimento foi concluído e o termo fica disponível para consulta.</p>
-          </div>
+        {% if aceite_digital.is_assinado %}
+          <p class="ticket-callout-text mt-2 mb-2">Assinado por {{ aceite_digital.nome_assinante }} em {{ aceite_digital.assinado_em_label }}.</p>
+          <div class="small text-muted text-break">Hash: {{ aceite_digital.documento_hash }}</div>
         {% else %}
-          <div class="ticket-callout ticket-callout-info mb-3">
-            <div class="ticket-callout-title">Acompanhe o andamento</div>
-            <p class="ticket-callout-text mb-0">Aqui fica claro se o chamado ainda está em triagem, aguardando aprovação ou pronto para entrega.</p>
-          </div>
-        {% endif %}
-
-        {% if chamado.responsavel %}
+          {% if aceite_digital.is_expirado %}
+            <p class="ticket-callout-text mt-2 mb-2">O link expirou em {{ aceite_digital.expires_at_label }}.</p>
+          {% else %}
+            <p class="ticket-callout-text mt-2 mb-2">Link valido ate {{ aceite_digital.expires_at_label }}.</p>
+          {% endif %}
           <div class="small text-muted mb-3">
-            Responsável atual: {{ chamado.responsavel.nome_completo }} ({{ chamado.responsavel.papel_fluxo }})
+            Ultimo envio: {{ aceite_digital.enviado_em_label }} - Envios: {{ aceite_digital.envio_total }}
+            {% if aceite_digital.email_destino %} - {{ aceite_digital.email_destino }}{% endif %}
           </div>
-        {% endif %}
-
-        <div class="timeline workflow-timeline mb-4">
-          {% for etapa in fluxo_etapas %}
-            <div class="timeline-item workflow-step{% if etapa.done %} is-done{% endif %}{% if etapa.active %} is-active{% endif %}">
-              <span class="timeline-dot" aria-hidden="true"></span>
-              <div class="flex-grow-1">
-                <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap">
-                  <strong>{{ etapa.label }}</strong>
-                  {% if etapa.active %}
-                    <span class="badge badge-soft">Atual</span>
-                  {% elif etapa.done %}
-                    <span class="badge badge-soft">Concluída</span>
-                  {% endif %}
-                </div>
-                <p class="small text-muted mb-0">{{ etapa.description }}</p>
-              </div>
-            </div>
-          {% endfor %}
-        </div>
-
-        {% if chamado.aprovado_por %}
-          <div class="alert alert-success py-2 mb-3">
-            <strong>Aprovação registrada:</strong> {{ chamado.aprovado_por_label }}
-          </div>
-        {% endif %}
-
-        {% if fluxo_eventos %}
-          <div class="ticket-callout ticket-callout-info mb-3">
-            <div class="d-flex align-items-start justify-content-between gap-3 flex-wrap mb-2">
-              <div class="ticket-callout-title mb-0">Historico do fluxo</div>
-              <span class="status-pill status-pill-info">{{ fluxo_eventos|length }} evento{{ fluxo_eventos|length|pluralize }}</span>
-            </div>
-            <div class="stack-list">
-              {% for evento in fluxo_eventos %}
-                <div class="list-card py-2">
-                  <div class="d-flex justify-content-between align-items-start gap-3">
-                    <div>
-                      <strong>{{ evento.etapa_anterior_label }} -> {{ evento.etapa_nova_label }}</strong>
-                      <div class="small text-muted">
-                        {{ evento.status_anterior_label }} -> {{ evento.status_novo_label }}
-                        {% if evento.usuario %} · {{ evento.usuario.nome_completo }}{% endif %}
-                      </div>
-                      {% if evento.observacao %}
-                        <div class="small text-muted">{{ evento.observacao }}</div>
-                      {% endif %}
-                    </div>
-                    <span class="status-pill status-pill-neutral">{{ evento.criado_em|date:"d/m/Y H:i" }}</span>
-                  </div>
-                </div>
-              {% endfor %}
-            </div>
-          </div>
-        {% endif %}
-
-        {% if assinatura_pendente %}
-          <div class="ticket-callout ticket-callout-warning mb-3">
-            <div class="ticket-callout-title">Chamado encerrado com termo pendente</div>
-            <p class="ticket-callout-text mb-0">A entrega foi concluida, mas o colaborador ainda precisa assinar o termo digital.</p>
-          </div>
-        {% endif %}
-
-        {% if aceite_digital %}
-          <div class="ticket-callout {% if aceite_digital.is_assinado %}ticket-callout-success{% elif aceite_digital.is_expirado %}ticket-callout-warning{% else %}ticket-callout-info{% endif %} mb-3">
-            <div class="d-flex align-items-start justify-content-between gap-3 flex-wrap">
-              <div class="ticket-callout-title mb-0">Aceite digital do termo</div>
-              <span class="status-pill {% if aceite_digital.is_assinado %}status-pill-success{% elif aceite_digital.is_expirado %}status-pill-warning{% else %}status-pill-info{% endif %}">
-                {{ aceite_digital.status_operacional_label }}
-              </span>
-            </div>
-            {% if aceite_digital.is_assinado %}
-              <p class="ticket-callout-text mt-2 mb-2">
-                Assinado por {{ aceite_digital.nome_assinante }} em {{ aceite_digital.assinado_em_label }}.
-              </p>
-              <div class="small text-muted text-break">Hash: {{ aceite_digital.documento_hash }}</div>
-            {% else %}
-              {% if aceite_digital.is_expirado %}
-                <p class="ticket-callout-text mt-2 mb-2">O link de assinatura expirou em {{ aceite_digital.expires_at_label }}.</p>
-              {% else %}
-                <p class="ticket-callout-text mt-2 mb-2">O link seguro esta pronto para o colaborador ate {{ aceite_digital.expires_at_label }}.</p>
+          <div class="ticket-action-row">
+            {% if aceite_digital.pode_assinar %}
+              <a class="btn btn-sm btn-primary" href="{% url 'assinar_termo_chamado' aceite_digital.token %}" target="_blank" rel="noopener">
+                <i class="fa-solid fa-file-signature me-1" aria-hidden="true"></i>Abrir assinatura
+              </a>
+            {% endif %}
+            <a class="btn btn-sm btn-outline-secondary" href="{% url 'termo_chamado' chamado.pk %}" target="_blank" rel="noopener">
+              <i class="fa-solid fa-file-lines me-1" aria-hidden="true"></i>Ver termo
+            </a>
+            {% if pode_gerenciar_chamado %}
+              {% if aceite_digital.pode_assinar %}
+                <form method="post" action="{% url 'enviar_assinatura_termo' chamado.pk %}">
+                  {% csrf_token %}
+                  <button class="btn btn-sm btn-outline-primary" type="submit">
+                    <i class="fa-solid fa-paper-plane me-1" aria-hidden="true"></i>Enviar link
+                  </button>
+                </form>
               {% endif %}
-              <div class="small text-muted mb-3">
-                Ultimo envio: {{ aceite_digital.enviado_em_label }} · Envios: {{ aceite_digital.envio_total }}
-                {% if aceite_digital.email_destino %} · E-mail: {{ aceite_digital.email_destino }}{% endif %}
-              </div>
-              <div class="d-flex gap-2 flex-wrap align-items-center">
-                {% if aceite_digital.pode_assinar %}
-                  <a class="btn btn-sm btn-primary" href="{% url 'assinar_termo_chamado' aceite_digital.token %}" target="_blank" rel="noopener">
-                    <i class="fa-solid fa-file-signature me-1" aria-hidden="true"></i>Abrir assinatura
-                  </a>
-                {% endif %}
-                <a class="btn btn-sm btn-outline-secondary" href="{% url 'termo_chamado' chamado.pk %}" target="_blank" rel="noopener">
-                  <i class="fa-solid fa-file-lines me-1" aria-hidden="true"></i>Ver termo
-                </a>
-                {% if pode_gerenciar_chamado %}
-                  {% if aceite_digital.pode_assinar %}
-                    <form method="post" action="{% url 'enviar_assinatura_termo' chamado.pk %}" class="d-inline">
-                      {% csrf_token %}
-                      <button class="btn btn-sm btn-outline-primary" type="submit">
-                        <i class="fa-solid fa-paper-plane me-1" aria-hidden="true"></i>Enviar link
-                      </button>
-                    </form>
-                  {% endif %}
-                  <form method="post" action="{% url 'renovar_assinatura_termo' chamado.pk %}" class="d-inline">
-                    {% csrf_token %}
-                    <button class="btn btn-sm btn-outline-warning" type="submit">
-                      <i class="fa-solid fa-rotate me-1" aria-hidden="true"></i>Gerar novo link
-                    </button>
-                  </form>
-                {% endif %}
-              </div>
+              <form method="post" action="{% url 'renovar_assinatura_termo' chamado.pk %}">
+                {% csrf_token %}
+                <button class="btn btn-sm btn-outline-warning" type="submit">
+                  <i class="fa-solid fa-rotate me-1" aria-hidden="true"></i>Novo link
+                </button>
+              </form>
             {% endif %}
           </div>
         {% endif %}
+      </article>
+    {% endif %}
 
-        <div class="d-flex flex-wrap gap-2">
-          {% if acoes_fluxo.pode_assumir %}
-            <form method="post" action="{% url 'fluxo_chamado_action' chamado.pk %}">
-              {% csrf_token %}
-              <input type="hidden" name="acao" value="assumir">
-              <button class="btn btn-primary" type="submit">Assumir triagem</button>
-            </form>
-          {% endif %}
-          {% if acoes_fluxo.pode_marcar_sem_estoque %}
-            <form method="post" action="{% url 'fluxo_chamado_action' chamado.pk %}">
-              {% csrf_token %}
-              <input type="hidden" name="acao" value="sem_estoque">
-              <button class="btn btn-outline-warning" type="submit">Marcar sem estoque</button>
-            </form>
-          {% endif %}
-          {% if acoes_fluxo.pode_enviar_para_aprovacao %}
-            <form method="post" action="{% url 'fluxo_chamado_action' chamado.pk %}">
-              {% csrf_token %}
-              <input type="hidden" name="acao" value="enviar_aprovacao">
-              <button class="btn btn-outline-primary" type="submit">Enviar para aprovação</button>
-            </form>
-          {% endif %}
-          {% if acoes_fluxo.pode_aprovar_retirada %}
-            <form method="post" action="{% url 'fluxo_chamado_action' chamado.pk %}">
-              {% csrf_token %}
-              <input type="hidden" name="acao" value="aprovar_retirada">
-              <button class="btn btn-success" type="submit">Aprovar retirada</button>
-            </form>
-          {% endif %}
-          {% if acoes_fluxo.pode_marcar_separacao %}
-            <form method="post" action="{% url 'fluxo_chamado_action' chamado.pk %}">
-              {% csrf_token %}
-              <input type="hidden" name="acao" value="separar">
-              <button class="btn btn-outline-info" type="submit">Iniciar separação</button>
-            </form>
-          {% endif %}
-          {% if acoes_fluxo.pode_marcar_pronto %}
-            <form method="post" action="{% url 'fluxo_chamado_action' chamado.pk %}">
-              {% csrf_token %}
-              <input type="hidden" name="acao" value="pronto">
-              <button class="btn btn-outline-success" type="submit">Pronto para entrega</button>
-            </form>
-          {% endif %}
-        </div>
-      </div>
-    </div>
-
-    <div class="card app-card h-100">
-      <div class="card-body">
-        <div class="section-kicker mb-2">Detalhes</div>
-        <ul class="list-unstyled mb-0">
-          <li class="mb-2"><strong>Solicitante:</strong> {{ chamado.solicitante.nome_completo }}</li>
-          <li class="mb-2">
-            <strong>Colaborador:</strong> {{ chamado.destinatario_nome_completo }}
-            <div class="small text-muted">Matrícula: {{ chamado.destinatario_matricula }}</div>
-          </li>
-          <li class="mb-2"><strong>Origem da solicitação:</strong> {{ chamado.solicitacao_origem_label }}</li>
-          <li class="mb-2">
-            <strong>Responsável:</strong>
-            {% if chamado.responsavel %}
-              {{ chamado.responsavel.nome_completo }} <span class="text-muted">({{ chamado.responsavel.papel_fluxo }})</span>
-            {% else %}
-              -
-            {% endif %}
-          </li>
-          <li class="mb-2"><strong>Serviço:</strong> {{ chamado.get_servico_realizado_display|default:"-" }}</li>
-          <li class="mb-2"><strong>Prioridade:</strong> {{ chamado.get_prioridade_display }}</li>
-          <li class="mb-2"><strong>Status:</strong> {{ chamado.get_status_display }}</li>
-          <li class="mb-2"><strong>SLA:</strong> {{ chamado.sla_status_label }}</li>
-          <li class="mb-2"><strong>Prazo SLA:</strong> {{ chamado.sla_prazo_em|date:"d/m/Y H:i" }}</li>
-          <li class="mb-2"><strong>Restante:</strong> {{ chamado.sla_restante_label }}</li>
-          <li class="mb-2">
-            <strong>Itens solicitados:</strong>
-            {% if itens_solicitados %}
-              {{ chamado.itens_solicitados_resumo }}
-            {% else %}
-              -
-            {% endif %}
-          </li>
-          <li class="mb-2">
-            <strong>Equipamento:</strong>
+    <details class="ticket-disclosure app-card mb-4">
+      <summary>
+        <span><i class="fa-solid fa-circle-info me-2"></i>Dados do chamado</span>
+        <strong>#{{ chamado.pk }}</strong>
+      </summary>
+      <div class="ticket-disclosure-body">
+        <dl class="ticket-data-list">
+          <dt>Solicitante</dt><dd>{{ chamado.solicitante.nome_completo }}</dd>
+          <dt>Colaborador</dt><dd>{{ chamado.destinatario_nome_completo }}<small>{{ chamado.destinatario_matricula }}</small></dd>
+          <dt>Origem da solicitação</dt><dd>{{ chamado.solicitacao_origem_label }}</dd>
+          <dt>Responsavel</dt><dd>{{ chamado.responsavel.nome_completo|default:"-" }}</dd>
+          <dt>Servico</dt><dd>{{ chamado.get_servico_realizado_display|default:"-" }}</dd>
+          <dt>Prioridade</dt><dd>{{ chamado.get_prioridade_display }}</dd>
+          <dt>Status</dt><dd>{{ chamado.get_status_display }}</dd>
+          <dt>Prazo SLA</dt><dd>{{ chamado.sla_prazo_em|date:"d/m/Y H:i" }}</dd>
+          <dt>Equipamento</dt>
+          <dd>
             {% if chamado.equipamento %}
               <a href="{% url 'detalhe_equipamento' chamado.equipamento.id_patrimonio %}">{{ chamado.equipamento.id_patrimonio }}</a>
             {% else %}
               -
             {% endif %}
-          </li>
-          <li class="mb-2"><strong>Criado em:</strong> {{ chamado.created_at|date:"d/m/Y H:i" }}</li>
-          <li class="mb-0"><strong>Atualizado em:</strong> {{ chamado.updated_at|date:"d/m/Y H:i" }}</li>
-        </ul>
+          </dd>
+          <dt>Criado</dt><dd>{{ chamado.created_at|date:"d/m/Y H:i" }}</dd>
+          <dt>Atualizado</dt><dd>{{ chamado.updated_at|date:"d/m/Y H:i" }}</dd>
+          {% if chamado.status == 'cancelado' %}
+            <dt>Cancelado em</dt><dd>{{ chamado.cancelado_em|date:"d/m/Y H:i"|default:"-" }}</dd>
+            <dt>Cancelado por</dt><dd>{% if chamado.cancelado_por %}{{ chamado.cancelado_por.nome_completo }}{% else %}-{% endif %}</dd>
+            <dt>Motivo</dt><dd>{{ chamado.motivo_cancelamento|default:"-" }}</dd>
+          {% endif %}
+        </dl>
       </div>
-    </div>
-  </div>
-</div>
+    </details>
+
+    <details class="ticket-disclosure app-card mb-4">
+      <summary>
+        <span><i class="fa-solid fa-clock-rotate-left me-2"></i>Historico do fluxo</span>
+        <strong>{{ fluxo_eventos|length }}</strong>
+      </summary>
+      <div class="ticket-disclosure-body">
+        {% if fluxo_eventos %}
+          <div class="timeline workflow-timeline mb-0">
+            {% for evento in fluxo_eventos %}
+              <div class="timeline-item workflow-step">
+                <span class="timeline-dot" aria-hidden="true"></span>
+                <div class="flex-grow-1">
+                  <strong>{{ evento.etapa_anterior_label }} -> {{ evento.etapa_nova_label }}</strong>
+                  <p class="small text-muted mb-1">
+                    {{ evento.status_anterior_label }} -> {{ evento.status_novo_label }}
+                    {% if evento.usuario %} - {{ evento.usuario.nome_completo }}{% endif %}
+                  </p>
+                  {% if evento.observacao %}<div class="small text-muted">{{ evento.observacao }}</div>{% endif %}
+                  <span class="status-pill status-pill-neutral mt-2">{{ evento.criado_em|date:"d/m/Y H:i" }}</span>
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="text-muted mb-0">Nenhuma mudanca de fluxo registrada.</p>
+        {% endif %}
+      </div>
+    </details>
+  </aside>
+</section>

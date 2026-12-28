@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Equipamentos | {{ app_name }}{% endblock %}
 {% block content %}
-<section class="hero-surface mb-4">
+<section class="hero-surface equipment-list-hero mb-4">
   <div class="d-flex justify-content-between align-items-start gap-4 flex-wrap">
     <div>
       <div class="hero-kicker"><i class="fa-solid fa-boxes-stacked"></i> Parque de ativos</div>
@@ -12,9 +12,17 @@
     </div>
     {% if request.user.is_admin or request.user.is_analista or request.user.is_tecnico %}
       <div class="d-flex gap-2 flex-wrap">
-        <a class="btn btn-outline-light btn-lg" href="{% url 'lifecycle_dashboard' %}">
-          <i class="fa-solid fa-chart-line me-1"></i>Ciclo de vida
+        <a class="btn btn-outline-light btn-lg" href="{% url 'central_conformidade' %}">
+          <i class="fa-solid fa-shield-halved me-1"></i>Conformidade
         </a>
+        <a class="btn btn-outline-light btn-lg" href="{% url 'campanhas_inventario_fisico' %}">
+          <i class="fa-solid fa-qrcode me-1"></i>Inventário físico
+        </a>
+        {% if request.user.is_admin %}
+          <a class="btn btn-outline-light btn-lg" href="{% url 'agentes_monitoramento' %}">
+            <i class="fa-solid fa-key me-1"></i>Agentes Windows
+          </a>
+        {% endif %}
         <a class="btn btn-light btn-lg" href="{% url 'criar_equipamento' %}">
           <i class="fa-solid fa-plus me-1"></i>Novo equipamento
         </a>
@@ -29,6 +37,10 @@
 <div class="card app-card mb-4">
   <div class="card-body">
     <form class="row g-3 align-items-end" method="get">
+      {% if site %}<input type="hidden" name="site" value="{{ site }}">{% endif %}
+      {% if setor %}<input type="hidden" name="setor" value="{{ setor }}">{% endif %}
+      {% if data_inicio %}<input type="hidden" name="data_inicio" value="{{ data_inicio|date:'Y-m-d' }}">{% endif %}
+      {% if data_fim %}<input type="hidden" name="data_fim" value="{{ data_fim|date:'Y-m-d' }}">{% endif %}
       <div class="col-md-5">
         <label class="form-label">Buscar</label>
         <input class="form-control" type="text" name="q" value="{{ q }}" placeholder="Patrimônio, marca, modelo ou tag">
@@ -48,9 +60,9 @@
   </div>
 </div>
 
-<div class="card app-card">
+<div class="card app-card equipment-list-card">
   <div class="table-responsive app-scroll-area app-scroll-area-lg">
-    <table class="table align-middle mb-0">
+    <table class="table align-middle mb-0 equipment-list-table">
       <thead>
         <tr>
           <th>Patrimônio</th>
@@ -65,16 +77,16 @@
       <tbody>
         {% for equipamento in page_obj %}
           <tr>
-            <td class="fw-semibold"><a href="{% url 'detalhe_equipamento' equipamento.id_patrimonio %}">{{ equipamento.id_patrimonio }}</a></td>
-            <td>{{ equipamento.tipo_display }}</td>
-            <td>
+            <td class="fw-semibold" data-label="Patrimônio"><a href="{% url 'detalhe_equipamento' equipamento.id_patrimonio %}">{{ equipamento.id_patrimonio }}</a></td>
+            <td data-label="Tipo">{{ equipamento.tipo_display }}</td>
+            <td data-label="Marca/modelo">
               <div class="fw-semibold">{{ equipamento.marca|default:"-" }}</div>
               <div class="small text-muted">{{ equipamento.modelo|default:"-" }}</div>
             </td>
-            <td>{{ equipamento.get_status_display }}</td>
-            <td>{{ equipamento.responsavel.nome_completo|default:"-" }}</td>
-            <td>{{ equipamento.score_saude|floatformat:0 }}</td>
-            <td class="text-end">
+            <td data-label="Status">{{ equipamento.get_status_display }}</td>
+            <td data-label="Responsável">{{ equipamento.responsavel.nome_completo|default:"-" }}</td>
+            <td data-label="Saúde">{{ equipamento.score_saude|floatformat:0 }}</td>
+            <td class="text-end" data-label="Ação">
               <a class="btn btn-sm btn-outline-secondary" href="{% url 'detalhe_equipamento' equipamento.id_patrimonio %}">Abrir</a>
             </td>
           </tr>

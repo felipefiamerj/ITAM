@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Concluir jornada | {{ app_name }}{% endblock %}
+{% block content %}
+<section class="page-heading mb-4"><div><div class="section-kicker">Ação controlada</div><h1 class="page-title mb-2">Concluir {{ jornada.tipo_label|lower }}</h1><p class="page-subtitle mb-0">{{ jornada.colaborador.nome_completo }} · {{ jornada.data_efetiva|date:"d/m/Y" }}</p></div><a class="btn btn-outline-secondary" href="{% url 'detalhe_jornada' jornada.pk %}"><i class="fa-solid fa-arrow-left me-1"></i>Voltar</a></section>
+{% if bloqueios %}
+  <section class="journey-blockers mb-4"><div class="journey-blockers-icon"><i class="fa-solid fa-lock"></i></div><div><div class="section-kicker">Conclusão bloqueada</div><h2 class="h5 mb-2">Resolva estas pendências</h2><ul class="mb-0">{% for bloqueio in bloqueios %}<li>{{ bloqueio }}</li>{% endfor %}</ul></div></section>
+{% else %}
+  <form method="post" class="critical-action-panel">
+    {% csrf_token %}
+    <div class="critical-action-icon"><i class="fa-solid {% if exige_seguranca %}fa-user-lock{% else %}fa-circle-check{% endif %}"></i></div>
+    <div class="critical-action-copy"><div class="section-kicker">Confirmação final</div><h2 class="h4 mb-2">{% if exige_seguranca %}Desativar o colaborador e encerrar a jornada{% else %}Encerrar a jornada{% endif %}</h2><p class="text-muted">Esta ação será registrada na linha do tempo. {% if exige_seguranca %}O usuário será desativado e perderá o acesso ao sistema.{% endif %}</p>
+      {% if confirmation_form.non_field_errors %}<div class="alert alert-danger">{{ confirmation_form.non_field_errors }}</div>{% endif %}
+      {% if security_form.non_field_errors %}<div class="alert alert-danger">{{ security_form.non_field_errors }}</div>{% endif %}
+      <div class="row g-3">
+        <div class="col-md-6"><label class="form-label" for="{{ confirmation_form.confirmacao.id_for_label }}">Digite CONCLUIR</label>{{ confirmation_form.confirmacao }}{{ confirmation_form.confirmacao.errors }}</div>
+        {% if exige_seguranca %}<div class="col-md-6"><label class="form-label" for="{{ security_form.current_password.id_for_label }}">{{ security_form.current_password.label }}</label>{{ security_form.current_password }}{{ security_form.current_password.errors }}</div><div class="col-md-6"><label class="form-label" for="{{ security_form.two_factor_code.id_for_label }}">{{ security_form.two_factor_code.label }}</label>{{ security_form.two_factor_code }}{{ security_form.two_factor_code.errors }}</div>{% endif %}
+      </div>
+      <div class="d-flex justify-content-end gap-2 mt-4"><a class="btn btn-outline-secondary" href="{% url 'detalhe_jornada' jornada.pk %}">Cancelar</a><button class="btn {% if exige_seguranca %}btn-danger{% else %}btn-primary{% endif %}" type="submit"><i class="fa-solid fa-check me-1"></i>Confirmar conclusão</button></div>
+    </div>
+  </form>
+{% endif %}
+{% endblock %}

@@ -1,6 +1,14 @@
 from django.contrib import admin
 
-from .models import BackupConfiguration, RestoreValidation, SystemHealthComponent, SystemHealthEvent
+from .models import (
+    BackupConfiguration,
+    DashboardPreference,
+    ExecucaoRelatorioAgendado,
+    RelatorioAgendado,
+    RestoreValidation,
+    SystemHealthComponent,
+    SystemHealthEvent,
+)
 
 
 @admin.register(BackupConfiguration)
@@ -50,3 +58,26 @@ class RestoreValidationAdmin(admin.ModelAdmin):
     list_filter = ['result']
     search_fields = ['backup_manifest', 'notes']
     readonly_fields = ['recorded_by', 'created_at']
+
+
+@admin.register(RelatorioAgendado)
+class RelatorioAgendadoAdmin(admin.ModelAdmin):
+    list_display = ['nome', 'frequencia', 'horario', 'ativo', 'ultimo_envio_em', 'atualizado_por']
+    list_filter = ['ativo', 'frequencia']
+    search_fields = ['nome', 'destinatarios']
+    readonly_fields = ['ultimo_envio_em', 'created_at', 'updated_at']
+
+
+@admin.register(ExecucaoRelatorioAgendado)
+class ExecucaoRelatorioAgendadoAdmin(admin.ModelAdmin):
+    list_display = ['relatorio', 'status', 'started_at', 'finished_at']
+    list_filter = ['status', 'started_at']
+    search_fields = ['relatorio__nome', 'assunto', 'destinatarios', 'erro']
+    readonly_fields = ['relatorio', 'status', 'assunto', 'destinatarios', 'resumo', 'erro', 'payload', 'started_at', 'finished_at']
+
+
+@admin.register(DashboardPreference)
+class DashboardPreferenceAdmin(admin.ModelAdmin):
+    list_display = ['user', 'updated_at']
+    search_fields = ['user__matricula', 'user__first_name', 'user__last_name']
+    readonly_fields = ['user', 'filters', 'updated_at']

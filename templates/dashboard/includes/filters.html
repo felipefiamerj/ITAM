@@ -1,0 +1,98 @@
+<section class="dashboard-filter-shell" aria-label="Filtros do dashboard">
+  <form
+    id="dashboard-filter-form"
+    class="dashboard-filter-form"
+    data-data-url="{% url 'dashboard_data' %}"
+    data-save-url="{% url 'dashboard_preference' %}"
+  >
+    {% csrf_token %}
+    <label class="dashboard-filter-control">
+      <span>Periodo</span>
+      <select class="form-select" name="period">
+        {% for option in dashboard_filter_options.periods %}
+          <option value="{{ option.value }}" {% if dashboard_filters.period == option.value %}selected{% endif %}>{{ option.label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="dashboard-filter-control">
+      <span>Site</span>
+      <select class="form-select" name="site">
+        <option value="">Todos</option>
+        {% for option in dashboard_filter_options.sites %}
+          <option value="{{ option }}" {% if dashboard_filters.site == option %}selected{% endif %}>{{ option }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="dashboard-filter-control">
+      <span>Setor</span>
+      <select class="form-select" name="sector">
+        <option value="">Todos</option>
+        {% for option in dashboard_filter_options.sectors %}
+          <option value="{{ option }}" {% if dashboard_filters.sector == option %}selected{% endif %}>{{ option }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="dashboard-filter-control">
+      <span>Tipo</span>
+      <select class="form-select" name="asset_type">
+        <option value="">Todos</option>
+        {% for option in dashboard_filter_options.asset_types %}
+          <option value="{{ option.value }}" {% if dashboard_filters.asset_type == option.value %}selected{% endif %}>{{ option.label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="dashboard-filter-control">
+      <span>Status do ativo</span>
+      <select class="form-select" name="asset_status">
+        <option value="">Todos</option>
+        {% for option in dashboard_filter_options.asset_statuses %}
+          <option value="{{ option.value }}" {% if dashboard_filters.asset_status == option.value %}selected{% endif %}>{{ option.label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="dashboard-filter-control">
+      <span>Status do chamado</span>
+      <select class="form-select" name="ticket_status">
+        <option value="">Todos</option>
+        {% for option in dashboard_filter_options.ticket_statuses %}
+          <option value="{{ option.value }}" {% if dashboard_filters.ticket_status == option.value %}selected{% endif %}>{{ option.label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <div class="dashboard-filter-actions">
+      <button class="btn btn-icon btn-outline-secondary" id="dashboard-filter-reset" type="button" title="Limpar filtros" aria-label="Limpar filtros">
+        <i class="fa-solid fa-filter-circle-xmark" aria-hidden="true"></i>
+      </button>
+      <button class="btn btn-primary dashboard-save-view" id="dashboard-save-view" type="button">
+        <i class="fa-solid fa-bookmark" aria-hidden="true"></i>
+        <span>Salvar visao</span>
+      </button>
+    </div>
+  </form>
+
+  <div class="dashboard-filter-foot">
+    <span class="dashboard-filter-state" id="dashboard-filter-state" aria-live="polite">
+      <i class="fa-solid {% if dashboard_preference_saved %}fa-bookmark{% else %}fa-chart-simple{% endif %}" aria-hidden="true"></i>
+      {% if dashboard_preference_saved %}Visao preferida aplicada{% else %}Visao padrao{% endif %}
+    </span>
+    <span class="dashboard-filter-updated" id="dashboard-filter-updated"></span>
+  </div>
+
+  <div class="dashboard-selection-bar" id="dashboard-selection-bar" hidden>
+    <div>
+      <span class="dashboard-selection-icon" aria-hidden="true"><i class="fa-solid fa-filter"></i></span>
+      <p><strong id="dashboard-selection-title">Recorte ativo</strong><span id="dashboard-selection-text"></span></p>
+    </div>
+    <div class="dashboard-selection-actions">
+      <a class="btn btn-sm btn-outline-primary" id="dashboard-selection-assets" href="{% url 'equipamentos' %}">
+        <i class="fa-solid fa-laptop" aria-hidden="true"></i>Ativos
+      </a>
+      <a class="btn btn-sm btn-outline-primary" id="dashboard-selection-tickets" href="{% url 'chamados' %}">
+        <i class="fa-solid fa-ticket" aria-hidden="true"></i>Chamados
+      </a>
+      <button class="btn btn-sm btn-icon btn-light" id="dashboard-selection-clear" type="button" title="Remover recorte" aria-label="Remover recorte">
+        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+      </button>
+    </div>
+  </div>
+</section>

@@ -66,7 +66,7 @@ def _redis_diagnostic():
         value = cache.get(key)
         cache.delete(key)
         if value != 'ok':
-            raise RuntimeError('O valor de teste nao retornou do cache.')
+            raise RuntimeError('O valor de validacao nao retornou do cache.')
     except Exception as exc:
         return HealthDiagnostic(
             'redis',
@@ -368,9 +368,9 @@ def _restore_validation_diagnostic():
     if latest is None:
         return HealthDiagnostic(
             'restore_validation',
-            'Teste de restauracao',
+            'Validacao de restauracao',
             SystemHealthStatus.WARNING,
-            'Nenhum teste de restauracao foi registrado.',
+            'Nenhuma validacao de restauracao foi registrada.',
             {},
             notify=False,
         )
@@ -383,22 +383,22 @@ def _restore_validation_diagnostic():
     if latest.result == RestoreTestResult.FAILED:
         return HealthDiagnostic(
             'restore_validation',
-            'Teste de restauracao',
+            'Validacao de restauracao',
             SystemHealthStatus.CRITICAL,
-            'O teste de restauracao mais recente falhou.',
+            'A validacao de restauracao mais recente falhou.',
             details,
         )
     if latest.tested_at < timezone.now() - timedelta(days=30):
         return HealthDiagnostic(
             'restore_validation',
-            'Teste de restauracao',
+            'Validacao de restauracao',
             SystemHealthStatus.WARNING,
-            'O ultimo teste aprovado tem mais de 30 dias.',
+            'A ultima validacao aprovada tem mais de 30 dias.',
             details,
         )
     return HealthDiagnostic(
         'restore_validation',
-        'Teste de restauracao',
+        'Validacao de restauracao',
         SystemHealthStatus.HEALTHY,
         'Recuperacao validada nos ultimos 30 dias.',
         details,
@@ -432,7 +432,7 @@ def _security_diagnostic():
             'security',
             'Ambiente e seguranca',
             SystemHealthStatus.WARNING,
-            'Ambiente de homologacao com DEBUG ativo.',
+            'DEBUG ativo em ambiente nao produtivo.',
             {
                 'environment': settings.DJANGO_ENV,
                 'admin_without_two_factor': admin_without_two_factor,

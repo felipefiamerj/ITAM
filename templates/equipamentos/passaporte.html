@@ -1,0 +1,188 @@
+{% extends "base.html" %}
+{% block title %}Passaporte {{ equipamento.id_patrimonio }} | {{ app_name }}{% endblock %}
+{% block content %}
+<section class="hero-surface passport-hero mb-4">
+  <div class="d-flex justify-content-between align-items-start gap-4 flex-wrap">
+    <div>
+      <div class="hero-kicker"><i class="fa-solid fa-passport"></i> Passaporte digital do ativo</div>
+      <h1 class="hero-title mb-2">{{ equipamento.id_patrimonio }}</h1>
+      <div class="d-flex align-items-center gap-2 flex-wrap">
+        <span class="status-pill status-pill-dark">{{ equipamento.tipo_display }}</span>
+        <span class="status-pill status-pill-dark">{{ equipamento.get_status_display }}</span>
+        <span class="status-pill status-pill-dark">Versão {{ integridade.ultima_versao.versao }}</span>
+      </div>
+    </div>
+    <div class="passport-actions d-flex align-items-center gap-2 flex-wrap">
+      <a class="btn btn-outline-light" href="{% url 'detalhe_equipamento' equipamento.id_patrimonio %}">
+        <i class="fa-solid fa-arrow-left me-1"></i>Ativo
+      </a>
+      <a class="btn btn-outline-light" href="{% url 'exportar_passaporte_json' equipamento.id_patrimonio %}">
+        <i class="fa-solid fa-file-code me-1"></i>JSON
+      </a>
+      <button class="btn btn-light" type="button" onclick="window.print()">
+        <i class="fa-solid fa-print me-1"></i>Imprimir
+      </button>
+    </div>
+  </div>
+</section>
+
+<section class="passport-integrity-band mb-4" aria-labelledby="passport-integrity-title">
+  <div class="passport-integrity-status">
+    <span class="passport-integrity-icon {% if integridade.valida %}is-valid{% else %}is-invalid{% endif %}">
+      <i class="fa-solid {% if integridade.valida %}fa-shield-halved{% else %}fa-triangle-exclamation{% endif %}"></i>
+    </span>
+    <div>
+      <div class="section-kicker">Integridade</div>
+      <h2 class="h5 mb-1" id="passport-integrity-title">
+        {% if integridade.valida %}Cadeia de evidências verificada{% else %}Falha na verificação da cadeia{% endif %}
+      </h2>
+      <p class="mb-0 text-muted">
+        {% if integridade.dados_atualizados %}
+          A ultima versao representa o estado atual.
+        {% else %}
+          Existem alterações ainda não registradas em uma nova versão.
+        {% endif %}
+      </p>
+    </div>
+  </div>
+  {% if pode_gerenciar %}
+    <form method="post" action="{% url 'emitir_versao_passaporte' equipamento.id_patrimonio %}">
+      {% csrf_token %}
+      <button class="btn btn-primary" type="submit">
+        <i class="fa-solid fa-stamp me-1"></i>Registrar estado atual
+      </button>
+    </form>
+  {% endif %}
+</section>
+
+<div class="passport-summary-grid mb-4">
+  <div class="passport-summary-item">
+    <span>Completude</span>
+    <strong>{{ completude.percentual }}%</strong>
+    <small>{{ completude.preenchidos }} de {{ completude.total }} controles</small>
+  </div>
+  <div class="passport-summary-item">
+    <span>Saúde atual</span>
+    <strong>{{ equipamento.score_saude|floatformat:0 }}</strong>
+    <small>{{ diagnostico_telemetria.status_label }}</small>
+  </div>
+  <div class="passport-summary-item">
+    <span>Evidências</span>
+    <strong>{{ documentos_total|add:movimentacoes_total|add:inventarios_total|add:termos_total }}</strong>
+    <small>documentos, eventos e termos</small>
+  </div>
+  <div class="passport-summary-item">
+    <span>Versões</span>
+    <strong>{{ integridade.total_versoes }}</strong>
+    <small>registros encadeados</small>
+  </div>
+</div>
+
+<div class="row g-4 mb-4">
+  <div class="col-xl-7">
+    <section class="card app-card h-100" aria-labelledby="passport-identity-title">
+      <div class="card-body p-4">
+        <div class="section-kicker">Identidade e custódia</div>
+        <h2 class="h5 mb-3" id="passport-identity-title">Registro atual</h2>
+        <div class="passport-data-grid">
+          <div><span>Marca e modelo</span><strong>{{ equipamento.marca|default:"-" }} {{ equipamento.modelo|default:"" }}</strong></div>
+          <div><span>Service tag</span><strong>{{ equipamento.service_tag|default:"-" }}</strong></div>
+          <div><span>Número de série</span><strong>{{ equipamento.numero_serie|default:"-" }}</strong></div>
+          <div><span>Condicao</span><strong>{{ equipamento.get_condicao_display }}</strong></div>
+          <div><span>Responsavel</span><strong>{{ equipamento.responsavel.nome_completo|default:"-" }}</strong></div>
+          <div><span>Localização</span><strong>{{ equipamento.localizacao_resumida }}</strong></div>
+          <div><span>Aquisição</span><strong>{{ equipamento.data_aquisicao|date:"d/m/Y"|default:"-" }}</strong></div>
+          <div><span>Garantia</span><strong>{{ equipamento.garantia_ate|date:"d/m/Y"|default:"-" }}</strong></div>
+          <div><span>Substituição prevista</span><strong>{{ equipamento.data_prevista_substituicao|date:"d/m/Y"|default:"-" }}</strong></div>
+          <div><span>Custo de manutenção</span><strong>R$ {{ equipamento.custo_acumulado_manutencao|floatformat:2 }}</strong></div>
+        </div>
+      </div>
+    </section>
+  </div>
+  <div class="col-xl-5">
+    <section class="card app-card h-100" aria-labelledby="passport-control-title">
+      <div class="card-body p-4">
+        <div class="section-kicker">Controle digital</div>
+        <h2 class="h5 mb-3" id="passport-control-title">Último registro</h2>
+        <dl class="passport-control-list mb-3">
+          <dt>Versão</dt>
+          <dd>{{ integridade.ultima_versao.versao }}</dd>
+          <dt>Motivo</dt>
+          <dd>{{ integridade.ultima_versao.get_motivo_display }}</dd>
+          <dt>Emitido por</dt>
+          <dd>{{ integridade.ultima_versao.emitido_por.nome_completo|default:"Sistema" }}</dd>
+          <dt>Emitido em</dt>
+          <dd>{{ integridade.ultima_versao.emitido_em|date:"d/m/Y H:i:s" }}</dd>
+        </dl>
+        <div class="passport-hash">
+          <span>SHA-256 do registro</span>
+          <code>{{ integridade.ultima_versao.hash_registro }}</code>
+        </div>
+        {% if completude.pendencias %}
+          <div class="passport-pending mt-3">
+            <strong>Dados pendentes</strong>
+            <div>
+              {% for pendencia in completude.pendencias %}<span>{{ pendencia }}</span>{% endfor %}
+            </div>
+          </div>
+        {% endif %}
+      </div>
+    </section>
+  </div>
+</div>
+
+<section class="card app-card mb-4" aria-labelledby="passport-timeline-title">
+  <div class="card-body px-4 pt-4 pb-3">
+    <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap">
+      <div>
+        <div class="section-kicker">Rastreabilidade</div>
+        <h2 class="h5 mb-0" id="passport-timeline-title">Linha do tempo do ativo</h2>
+      </div>
+      <span class="badge badge-soft">{{ linha_do_tempo|length }} evento{{ linha_do_tempo|length|pluralize }}</span>
+    </div>
+  </div>
+  <div class="passport-timeline">
+    {% for evento in linha_do_tempo %}
+      <article class="passport-timeline-item">
+        <span class="passport-timeline-icon is-{{ evento.tom }}"><i class="fa-solid {{ evento.icone }}"></i></span>
+        <div>
+          <time datetime="{{ evento.data|date:'c' }}">{{ evento.data|date:"d/m/Y H:i" }}</time>
+          <h3>{{ evento.titulo }}</h3>
+          <p>{{ evento.descricao|default:"-" }}</p>
+        </div>
+        {% if evento.link %}
+          <a class="btn btn-sm btn-outline-secondary" href="{{ evento.link }}" aria-label="Abrir {{ evento.titulo }}" title="Abrir registro">
+            <i class="fa-solid fa-arrow-up-right-from-square"></i>
+          </a>
+        {% endif %}
+      </article>
+    {% empty %}
+      <p class="text-muted p-4 mb-0">Nenhum evento registrado.</p>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="card app-card" aria-labelledby="passport-versions-title">
+  <div class="card-body px-4 pt-4 pb-3">
+    <div class="section-kicker">Cadeia de integridade</div>
+        <h2 class="h5 mb-0" id="passport-versions-title">Versões registradas</h2>
+  </div>
+  <div class="table-responsive app-scroll-area app-scroll-area-md">
+    <table class="table align-middle mb-0 passport-version-table">
+      <thead><tr><th>Versão</th><th>Motivo</th><th>Resumo</th><th>Responsável</th><th>Data</th><th>Hash</th></tr></thead>
+      <tbody>
+        {% for versao in versoes %}
+          <tr>
+            <td><strong>v{{ versao.versao }}</strong></td>
+            <td>{{ versao.get_motivo_display }}</td>
+            <td>{{ versao.resumo|default:"-" }}</td>
+            <td>{{ versao.emitido_por.nome_completo|default:"Sistema" }}</td>
+            <td class="text-nowrap">{{ versao.emitido_em|date:"d/m/Y H:i:s" }}</td>
+            <td><code title="{{ versao.hash_registro }}">{{ versao.hash_registro|slice:":12" }}...</code></td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

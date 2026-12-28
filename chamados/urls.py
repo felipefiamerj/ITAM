@@ -38,6 +38,7 @@ urlpatterns = [
     path('<int:pk>/termo/enviar-assinatura/', enviar_assinatura_termo, name='enviar_assinatura_termo'),
     path('<int:pk>/termo/renovar-assinatura/', renovar_assinatura_termo, name='renovar_assinatura_termo'),
     path('<int:pk>/editar/', editar_chamado, name='editar_chamado'),
+    path('<int:pk>/cancelar/', excluir_chamado, name='cancelar_chamado'),
     path('<int:pk>/excluir/', excluir_chamado, name='excluir_chamado'),
     path('<int:pk>/entregar/', entregar_equipamento_chamado, name='entregar_equipamento_chamado'),
 ]

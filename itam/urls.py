@@ -25,6 +25,7 @@ urlpatterns = [
     path('equipamentos/', include('equipamentos.urls')),
     path('chamados/', include('chamados.urls')),
     path('estoque/', include('estoque.urls')),
+    path('jornadas/', include('jornadas.urls')),
     path('ia/', include('ia.urls')),
     path('notifications/', include('notifications.urls')),
     path('api/schema/', openapi_schema_view, name='api_schema'),

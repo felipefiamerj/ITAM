@@ -2,9 +2,21 @@ import json
 from datetime import datetime
 
 from django import forms
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 from django.utils import timezone
 
-from .models import BackupConfiguration, RestoreValidation
+from .models import BackupConfiguration, FrequenciaRelatorioAgendado, RelatorioAgendado, RestoreValidation
+
+DIAS_SEMANA_CHOICES = [
+    (0, 'Segunda-feira'),
+    (1, 'Terca-feira'),
+    (2, 'Quarta-feira'),
+    (3, 'Quinta-feira'),
+    (4, 'Sexta-feira'),
+    (5, 'Sabado'),
+    (6, 'Domingo'),
+]
 
 
 class BackupConfigurationForm(forms.ModelForm):
@@ -109,5 +121,81 @@ class RestoreValidationForm(forms.ModelForm):
     def clean_tested_at(self):
         tested_at = self.cleaned_data['tested_at']
         if tested_at > timezone.now():
-            raise forms.ValidationError('A data do teste nao pode estar no futuro.')
+            raise forms.ValidationError('A data da validacao nao pode estar no futuro.')
         return tested_at
+
+
+class RelatorioAgendadoForm(forms.ModelForm):
+    class Meta:
+        model = RelatorioAgendado
+        fields = [
+            'nome',
+            'frequencia',
+            'horario',
+            'dia_semana',
+            'dia_mes',
+            'destinatarios',
+            'incluir_estoque',
+            'incluir_sla',
+            'incluir_garantias',
+            'incluir_substituicoes',
+            'incluir_ativos_offline',
+            'ativo',
+        ]
+        widgets = {
+            'horario': forms.TimeInput(attrs={'type': 'time', 'class': 'form-control'}),
+            'destinatarios': forms.Textarea(
+                attrs={
+                    'rows': 2,
+                    'class': 'form-control',
+                    'placeholder': 'email1@empresa.com, email2@empresa.com',
+                }
+            ),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['dia_semana'].widget = forms.Select(
+            choices=DIAS_SEMANA_CHOICES,
+            attrs={'class': 'form-select'},
+        )
+        for field in self.fields.values():
+            widget = field.widget
+            if isinstance(widget, forms.Select):
+                widget.attrs.setdefault('class', 'form-select')
+            elif isinstance(widget, forms.CheckboxInput):
+                widget.attrs.setdefault('class', 'form-check-input')
+            else:
+                widget.attrs.setdefault('class', 'form-control')
+        self.fields['dia_mes'].widget.attrs.update({'min': 1, 'max': 28})
+
+    def clean(self):
+        cleaned_data = super().clean()
+        destinatarios = cleaned_data.get('destinatarios') or ''
+        parsed = [
+            item.strip() for item in destinatarios.replace(';', ',').replace('\n', ',').split(',') if item.strip()
+        ]
+        if not parsed:
+            self.add_error('destinatarios', 'Informe pelo menos um destinatario.')
+        invalidos = []
+        for email in parsed:
+            try:
+                validate_email(email)
+            except ValidationError:
+                invalidos.append(email)
+        if invalidos:
+            self.add_error('destinatarios', f'E-mail invalido: {", ".join(invalidos)}')
+        elif parsed:
+            cleaned_data['destinatarios'] = ', '.join(parsed)
+        if cleaned_data.get('frequencia') == FrequenciaRelatorioAgendado.SEMANAL:
+            cleaned_data['dia_mes'] = cleaned_data.get('dia_mes') or 1
+        secoes = [
+            cleaned_data.get('incluir_estoque'),
+            cleaned_data.get('incluir_sla'),
+            cleaned_data.get('incluir_garantias'),
+            cleaned_data.get('incluir_substituicoes'),
+            cleaned_data.get('incluir_ativos_offline'),
+        ]
+        if not any(secoes):
+            self.add_error(None, 'Selecione pelo menos uma secao do relatorio.')
+        return cleaned_data

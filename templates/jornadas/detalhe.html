@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}{{ jornada.tipo_label }} · {{ jornada.colaborador.nome_completo }} | {{ app_name }}{% endblock %}
+{% block content %}
+<section class="hero-surface mb-4">
+  <div class="d-flex justify-content-between align-items-start gap-4 flex-wrap position-relative">
+    <div>
+      <div class="hero-kicker"><i class="fa-solid fa-people-arrows"></i> {{ jornada.tipo_label }}</div>
+      <h1 class="hero-title mb-2">{{ jornada.colaborador.nome_completo }}</h1>
+      <p class="hero-text mb-0">Matrícula {{ jornada.colaborador.matricula }} · Data efetiva {{ jornada.data_efetiva|date:"d/m/Y" }}</p>
+      <div class="hero-chip-row">
+        <span class="status-pill status-pill-dark"><i class="fa-solid fa-signal"></i> {{ jornada.status_label }}</span>
+        <span class="status-pill status-pill-dark"><i class="fa-solid fa-list-check"></i> {{ jornada.progresso }}% concluído</span>
+        {% if jornada.chamado_id %}<span class="status-pill status-pill-dark"><i class="fa-solid fa-ticket-simple"></i> Chamado #{{ jornada.chamado_id }}</span>{% endif %}
+      </div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap justify-content-end">
+      <a class="btn btn-light" href="{% url 'lista_jornadas' %}"><i class="fa-solid fa-arrow-left me-1"></i>Jornadas</a>
+      {% if jornada.chamado_id %}<a class="btn btn-outline-light" href="{% url 'detalhe_chamado' jornada.chamado_id %}"><i class="fa-solid fa-ticket-simple me-1"></i>Abrir chamado</a>{% endif %}
+      {% if request.user.is_admin and jornada.ativa %}<a class="btn btn-outline-light" href="{% url 'concluir_jornada' jornada.pk %}"><i class="fa-solid fa-circle-check me-1"></i>Concluir</a>{% endif %}
+      {% if request.user.is_admin and jornada.ativa %}<a class="btn btn-outline-light" href="{% url 'cancelar_jornada' jornada.pk %}"><i class="fa-solid fa-ban me-1"></i>Cancelar</a>{% endif %}
+    </div>
+  </div>
+</section>
+
+<section class="journey-detail-grid mb-4" aria-label="Resumo da jornada">
+  <div class="app-stat"><div class="label">Tipo</div><div class="value journey-stat-text">{{ jornada.tipo_label }}</div></div>
+  <div class="app-stat"><div class="label">Responsável</div><div class="value journey-stat-text">{{ jornada.responsavel.nome_completo|default:"Não definido" }}</div></div>
+  <div class="app-stat"><div class="label">Gestor</div><div class="value journey-stat-text">{{ jornada.gestor.nome_completo|default:"Não definido" }}</div></div>
+  <div class="app-stat"><div class="label">Destino</div><div class="value journey-stat-text">{{ jornada.site_destino|default:jornada.colaborador.site|default:"-" }} · {{ jornada.setor_destino|default:jornada.colaborador.setor|default:"-" }}</div></div>
+</section>
+
+{% if bloqueios %}
+<section class="journey-blockers mb-4" aria-labelledby="journey-blockers-title">
+  <div class="journey-blockers-icon"><i class="fa-solid fa-shield-halved"></i></div>
+  <div><div class="section-kicker">Controles de conclusão</div><h2 class="h5 mb-2" id="journey-blockers-title">{{ bloqueios|length }} pendência{{ bloqueios|length|pluralize }} bloqueando a conclusão</h2><ul class="mb-0">{% for bloqueio in bloqueios %}<li>{{ bloqueio }}</li>{% endfor %}</ul></div>
+</section>
+{% endif %}
+
+<div class="row g-4 mb-4">
+  <div class="col-xl-7">
+    <section class="lifecycle-panel h-100" id="tarefas" aria-labelledby="journey-tasks-title">
+      <div class="lifecycle-panel-head"><div><div class="section-kicker">Checklist</div><h2 class="h5 mb-0" id="journey-tasks-title">Tarefas da jornada</h2></div><span class="badge badge-soft">{{ tarefas|length }}</span></div>
+      <div class="journey-task-list">
+        {% for tarefa in tarefas %}
+          <article class="journey-task {% if tarefa.atrasada %}is-overdue{% endif %}">
+            <div class="journey-task-marker journey-task-marker-{{ tarefa.status }}"><i class="fa-solid {% if tarefa.status == 'concluida' %}fa-check{% elif tarefa.status == 'bloqueada' %}fa-lock{% elif tarefa.status == 'em_andamento' %}fa-play{% else %}fa-circle{% endif %}"></i></div>
+            <div class="journey-task-copy">
+              <div class="d-flex justify-content-between gap-3 align-items-start flex-wrap"><div><h3 class="h6 mb-1">{{ tarefa.titulo }}</h3><p class="small text-muted mb-1">{{ tarefa.descricao }}</p></div><span class="journey-status journey-status-{{ tarefa.status }}">{{ tarefa.status_label }}</span></div>
+              <div class="journey-task-meta"><span><i class="fa-solid fa-building"></i>{{ tarefa.area|default:"-" }}</span><span><i class="fa-regular fa-user"></i>{{ tarefa.responsavel.nome_completo|default:"Sem responsável" }}</span><span class="{% if tarefa.atrasada %}text-danger{% endif %}"><i class="fa-regular fa-clock"></i>{{ tarefa.prazo|date:"d/m/Y H:i"|default:"Sem prazo" }}</span>{% if tarefa.automatica %}<span><i class="fa-solid fa-rotate"></i>Automática</span>{% endif %}</div>
+              {% if tarefa.evidencia %}<div class="journey-evidence mt-2"><strong>Evidência:</strong> {{ tarefa.evidencia }}</div>{% endif %}
+              {% if jornada.ativa and not tarefa.automatica %}
+                <details class="journey-task-action mt-2"><summary>Atualizar tarefa</summary><form class="row g-2 mt-1" method="post" action="{% url 'atualizar_tarefa_jornada' jornada.pk tarefa.pk %}">{% csrf_token %}<div class="col-md-4"><label class="form-label" for="task-status-{{ tarefa.pk }}">Status</label><select class="form-select" id="task-status-{{ tarefa.pk }}" name="status"><option value="pendente" {% if tarefa.status == 'pendente' %}selected{% endif %}>Pendente</option><option value="em_andamento" {% if tarefa.status == 'em_andamento' %}selected{% endif %}>Em andamento</option><option value="bloqueada" {% if tarefa.status == 'bloqueada' %}selected{% endif %}>Bloqueada</option><option value="concluida" {% if tarefa.status == 'concluida' %}selected{% endif %}>Concluída</option><option value="dispensada" {% if tarefa.status == 'dispensada' %}selected{% endif %}>Dispensada</option></select></div><div class="col-md-8"><label class="form-label" for="task-evidence-{{ tarefa.pk }}">Evidência ou justificativa</label><textarea class="form-control" id="task-evidence-{{ tarefa.pk }}" name="evidencia" rows="2">{{ tarefa.evidencia }}</textarea></div><div class="col-12 text-end"><button class="btn btn-sm btn-primary" type="submit"><i class="fa-solid fa-floppy-disk me-1"></i>Salvar tarefa</button></div></form></details>
+              {% endif %}
+            </div>
+          </article>
+        {% empty %}<div class="health-empty-state py-5"><i class="fa-solid fa-list-check"></i><strong>Sem tarefas</strong><span>A jornada ainda não foi iniciada.</span></div>{% endfor %}
+      </div>
+    </section>
+  </div>
+  <div class="col-xl-5">
+    <section class="lifecycle-panel h-100" aria-labelledby="journey-context-title">
+      <div class="lifecycle-panel-head"><div><div class="section-kicker">Contexto</div><h2 class="h5 mb-0" id="journey-context-title">Dados operacionais</h2></div></div>
+      <dl class="journey-data-list"><div><dt>Kit</dt><dd>{{ jornada.kit.nome|default:"Não se aplica" }}</dd></div><div><dt>Motivo</dt><dd>{{ jornada.motivo|default:"Não informado" }}</dd></div><div><dt>Site atual</dt><dd>{{ jornada.colaborador.site|default:"-" }}</dd></div><div><dt>Setor atual</dt><dd>{{ jornada.colaborador.setor|default:"-" }}</dd></div><div><dt>Andar/Sala destino</dt><dd>{{ jornada.andar_sala_destino|default:"-" }}</dd></div><div><dt>Iniciada em</dt><dd>{{ jornada.iniciado_em|date:"d/m/Y H:i"|default:"-" }}</dd></div></dl>
+      {% if jornada.observacoes %}<div class="journey-note mt-3"><strong>Observações</strong><p class="mb-0 mt-1">{{ jornada.observacoes|linebreaksbr }}</p></div>{% endif %}
+    </section>
+  </div>
+</div>
+
+<section class="lifecycle-panel mb-4" id="ativos" aria-labelledby="journey-assets-title">
+  <div class="lifecycle-panel-head"><div><div class="section-kicker">Patrimônio</div><h2 class="h5 mb-0" id="journey-assets-title">Ativos vinculados</h2></div><span class="badge badge-soft">{{ ativos|length }}</span></div>
+  <div class="table-responsive">
+    <table class="table align-middle mb-0 journey-assets-table"><thead><tr><th>Patrimônio</th><th>Ação</th><th>Status</th><th>Localização inicial</th><th>Limpeza de dados</th><th></th></tr></thead><tbody>
+      {% for ativo in ativos %}
+        <tr><td><a class="fw-semibold" href="{% url 'detalhe_equipamento' ativo.equipamento.id_patrimonio %}">{{ ativo.patrimonio_snapshot }}</a><div class="small text-muted">{{ ativo.equipamento.get_tipo_display }} · {{ ativo.equipamento.marca }} {{ ativo.equipamento.modelo }}</div></td><td>{{ ativo.get_acao_display }}</td><td><span class="journey-status journey-status-{{ ativo.status }}">{{ ativo.status_label }}</span>{% if ativo.observacao %}<div class="small text-muted mt-1">{{ ativo.observacao }}</div>{% endif %}</td><td>{{ ativo.localizacao_snapshot|default:"-" }}</td><td>{% if ativo.exige_certificado %}{% if ativo.tem_certificado %}<span class="text-success"><i class="fa-solid fa-certificate me-1"></i>Certificado</span>{% else %}<a class="text-danger" href="{% url 'detalhe_equipamento' ativo.equipamento.id_patrimonio %}#documentos"><i class="fa-solid fa-triangle-exclamation me-1"></i>Anexar certificado</a>{% endif %}{% else %}<span class="text-muted">Não se aplica</span>{% endif %}</td><td class="text-end">{% if jornada.ativa and ativo.status == 'pendente' and ativo.acao != 'entregar' %}<details class="journey-asset-action"><summary class="btn btn-sm btn-outline-primary">Registrar</summary><form class="journey-asset-form" method="post" action="{% url 'tratar_ativo_jornada' jornada.pk ativo.pk %}">{% csrf_token %}<label class="form-label" for="asset-action-{{ ativo.pk }}">Ação</label><select class="form-select" id="asset-action-{{ ativo.pk }}" name="acao">{% if ativo.acao == 'devolver' %}<option value="devolver">Registrar devolução</option>{% else %}<option value="revisar">Confirmar revisão</option>{% endif %}<option value="excecao">Registrar exceção</option></select><label class="form-label mt-2" for="asset-note-{{ ativo.pk }}">Observação</label><textarea class="form-control" id="asset-note-{{ ativo.pk }}" name="observacao" rows="2"></textarea><button class="btn btn-sm btn-primary w-100 mt-2" type="submit">Confirmar</button></form></details>{% endif %}</td></tr>
+      {% empty %}<tr><td colspan="6" class="text-center text-muted py-5">Nenhum ativo vinculado a esta jornada.</td></tr>{% endfor %}
+    </tbody></table>
+  </div>
+</section>
+
+<section class="lifecycle-panel" aria-labelledby="journey-timeline-title">
+  <div class="lifecycle-panel-head"><div><div class="section-kicker">Auditoria</div><h2 class="h5 mb-0" id="journey-timeline-title">Linha do tempo imutável</h2></div><span class="badge badge-soft">Últimos 50 eventos</span></div>
+  <div class="passport-timeline journey-timeline">
+    {% for evento in eventos %}<article class="passport-timeline-item"><div class="passport-timeline-icon is-info"><i class="fa-solid fa-clock-rotate-left"></i></div><div><time>{{ evento.created_at|date:"d/m/Y H:i" }}</time><h3>{{ evento.titulo }}</h3><p>{{ evento.descricao|default:"Registro automático do sistema." }}</p><div class="small text-muted">{{ evento.realizado_por.nome_completo|default:"Sistema" }}</div></div></article>{% empty %}<div class="health-empty-state py-4"><i class="fa-solid fa-clock-rotate-left"></i><strong>Sem eventos</strong></div>{% endfor %}
+  </div>
+</section>
+{% endblock %}

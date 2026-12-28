@@ -1,7 +1,7 @@
 [project]
 name = "itam-system"
 version = "0.1.0"
-description = "FIAME System - IT asset management and support operations."
+description = "ITAM FIAME - IT asset management and support operations."
 requires-python = ">=3.12,<3.14"
 
 [tool.ruff]

@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}{{ produto.nome }} | Central de licenças{% endblock %}
+{% block content %}
+<section class="hero-surface license-detail-hero mb-4">
+  <div class="d-flex justify-content-between align-items-start gap-4 flex-wrap">
+    <div>
+      <div class="hero-kicker"><i class="fa-solid fa-file-signature"></i> Posição de licenciamento</div>
+      <h1 class="hero-title mb-2">{{ produto.nome }}</h1>
+      <div class="d-flex gap-2 align-items-center flex-wrap"><span class="status-pill status-pill-dark">{{ produto.fabricante|default:"Fabricante não informado" }}</span><span class="status-pill status-pill-dark">{{ produto.get_metrica_display }}</span><span class="status-pill status-pill-dark">{{ status.label }}</span>{% if not produto.ativo %}<span class="status-pill status-pill-dark">Inativo</span>{% endif %}</div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      {% if request.user.is_admin %}<a class="btn btn-outline-light btn-lg" href="{% url 'editar_produto_licenca' produto.pk %}"><i class="fa-solid fa-pen me-1"></i>Editar</a>{% endif %}
+      <a class="btn btn-light btn-lg" href="{% url 'central_licencas_software' %}"><i class="fa-solid fa-arrow-left me-1"></i>Central</a>
+    </div>
+  </div>
+</section>
+
+<section class="license-equation-band mb-4" aria-label="Cálculo da posição">
+  <div><small>Direitos válidos</small><strong>{{ adquiridas }}</strong></div><i class="fa-solid fa-minus"></i><div><small>{{ produto.get_metrica_display }} em uso</small><strong>{{ consumo }}</strong></div><i class="fa-solid fa-equals"></i><div class="{% if saldo < 0 %}is-negative{% else %}is-positive{% endif %}"><small>{% if saldo < 0 %}Déficit{% else %}Disponíveis{% endif %}</small><strong>{% if saldo < 0 %}{{ deficit }}{% else %}{{ disponiveis }}{% endif %}</strong></div><span class="license-equation-utilization">{{ utilizacao }}% utilizado</span>
+</section>
+
+{% if findings %}
+<section class="endpoint-action-panel mb-4" aria-labelledby="license-actions-title">
+  <div class="endpoint-action-heading"><div><div class="section-kicker">Decisão necessária</div><h2 class="h5 mb-0" id="license-actions-title">{{ findings|length }} pendência(s) explicada(s)</h2></div></div>
+  <div class="endpoint-action-list">
+    {% for finding in findings %}<article class="endpoint-action-item endpoint-action-{{ finding.severity }}"><i class="fa-solid {% if finding.severity == 'critical' %}fa-circle-exclamation{% else %}fa-triangle-exclamation{% endif %}"></i><div><div class="d-flex justify-content-between gap-3 flex-wrap"><strong>{{ finding.title }}</strong><span class="health-status health-status-{{ finding.severity }}"><span></span>{% if finding.severity == 'critical' %}Crítico{% else %}Atenção{% endif %}</span></div><p><b>Motivo:</b> {{ finding.reason }}</p><p class="mb-0"><b>Próxima ação:</b> {{ finding.action }}</p></div></article>{% endfor %}
+  </div>
+</section>
+{% else %}
+<section class="endpoint-all-clear mb-4"><i class="fa-solid fa-file-circle-check"></i><div><strong>Posição sem pendências</strong><span>{{ adquiridas }} licença(s) válida(s) cobrem {{ consumo }} uso(s) identificado(s).</span></div></section>
+{% endif %}
+
+<section class="card app-card mb-4" aria-labelledby="rights-title">
+  <div class="card-body endpoint-toolbar"><div><div class="section-kicker">Origem dos direitos</div><h2 class="h5 mb-0" id="rights-title">Contratos, compras e documentos</h2></div>{% if request.user.is_admin %}<a class="btn btn-primary" href="{% url 'criar_direito_licenca' produto.pk %}"><i class="fa-solid fa-plus me-1"></i>Registrar direito</a>{% endif %}</div>
+  <div class="table-responsive"><table class="table align-middle mb-0 license-table"><thead><tr><th>Identificação</th><th>Direitos</th><th>Validade</th><th>Valor</th><th>Documentos imutáveis</th><th></th></tr></thead><tbody>
+    {% for direito in direitos_todos %}<tr>
+      <td data-label="Identificação"><strong>{{ direito.identificador }}</strong><small class="d-block text-muted">{{ direito.get_tipo_contrato_display }} · {{ direito.get_status_display }}</small>{% if direito.motivo_encerramento %}<small class="d-block text-danger-emphasis">{{ direito.motivo_encerramento }}</small>{% endif %}</td>
+      <td data-label="Direitos"><strong>{{ direito.quantidade }}</strong></td>
+      <td data-label="Validade">{% if direito.inicio_em %}{{ direito.inicio_em|date:"d/m/Y" }}{% else %}Sem início{% endif %}<small class="d-block text-muted">{% if direito.expira_em %}até {{ direito.expira_em|date:"d/m/Y" }}{% else %}sem vencimento{% endif %}</small></td>
+      <td data-label="Valor">{% if direito.valor_total != None %}R$ {{ direito.valor_total|floatformat:2 }}{% else %}<span class="text-muted">Não informado</span>{% endif %}</td>
+      <td data-label="Documentos"><div class="license-document-list">{% for documento in direito.documentos.all %}<a href="{% url 'baixar_documento_licenca' documento.pk %}" title="SHA-256 {{ documento.hash_sha256 }}"><i class="fa-regular fa-file-lines"></i><span>{{ documento.get_tipo_display }}<small>{{ documento.nome_original }}</small></span></a>{% empty %}<span class="text-muted">Nenhum documento</span>{% endfor %}</div></td>
+      <td data-label="Ações">{% if request.user.is_admin %}<div class="d-flex gap-1 justify-content-end"><a class="btn btn-sm btn-outline-secondary" href="{% url 'adicionar_documento_licenca' direito.pk %}" title="Anexar documento" aria-label="Anexar documento"><i class="fa-solid fa-paperclip"></i></a><a class="btn btn-sm btn-outline-primary" href="{% url 'editar_direito_licenca' produto.pk direito.pk %}" title="Editar direito" aria-label="Editar direito"><i class="fa-solid fa-pen"></i></a></div>{% endif %}</td>
+    </tr>{% empty %}<tr><td colspan="6" class="text-center py-5 text-muted">Nenhum direito adquirido registrado para este produto.</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+
+<section class="card app-card mb-4" aria-labelledby="installations-title">
+  <div class="card-body endpoint-toolbar"><div><div class="section-kicker">Consumo automático</div><h2 class="h5 mb-0" id="installations-title">Equipamentos encontrados pelo agente</h2></div><span class="text-muted small">Regra: {{ produto.get_campo_display }} {{ produto.get_modo_display|lower }} “{{ produto.valor_correspondencia }}”</span></div>
+  <div class="table-responsive"><table class="table align-middle mb-0 license-table"><thead><tr><th>Equipamento</th><th>Software detectado</th><th>Versão</th><th>Responsável</th><th>Última detecção</th></tr></thead><tbody>
+    {% for row in installation_page %}<tr><td data-label="Equipamento"><a class="fw-semibold" href="{% url 'detalhe_endpoint' row.equipamento.id_patrimonio %}">{{ row.equipamento.id_patrimonio }}</a><small class="d-block text-muted">{{ row.equipamento.marca }} {{ row.equipamento.modelo }}</small></td><td data-label="Software">{{ row.software.nome }}<small class="d-block text-muted">{{ row.software.fornecedor|default:"Fornecedor não identificado" }}</small></td><td data-label="Versão">{{ row.software.versao|default:"-" }}</td><td data-label="Responsável">{{ row.equipamento.responsavel.nome_completo|default:"Não definido" }}</td><td data-label="Detecção">{{ row.software.visto_ultimo_em|date:"d/m/Y H:i" }}</td></tr>
+    {% empty %}<tr><td colspan="5" class="text-center py-5 text-muted">Nenhuma instalação corresponde à regra deste produto.</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+
+<section class="card app-card mb-4" aria-labelledby="assignments-title">
+  <div class="card-body endpoint-toolbar"><div><div class="section-kicker">Consumo complementar</div><h2 class="h5 mb-0" id="assignments-title">Atribuições manuais</h2></div><span class="text-muted small">Para licenças que o agente não consegue identificar sozinho.</span></div>
+  {% if request.user.is_admin %}<form method="post" action="{% url 'atribuir_licenca_software' produto.pk %}" class="license-assignment-form">{% csrf_token %}<div>{% include "includes/form_field.html" with field=assignment_form.alvo %}</div><div>{% include "includes/form_field.html" with field=assignment_form.observacoes %}</div><button class="btn btn-primary align-self-end" type="submit"><i class="fa-solid fa-user-plus me-1"></i>Atribuir</button></form>{% endif %}
+  <div class="table-responsive"><table class="table align-middle mb-0 license-table"><thead><tr><th>Alvo</th><th>Registrada em</th><th>Situação</th><th>Observação</th><th></th></tr></thead><tbody>
+    {% for assignment in assignment_page %}<tr><td data-label="Alvo"><strong>{% if assignment.usuario %}{{ assignment.usuario.nome_completo }}{% else %}{{ assignment.equipamento.id_patrimonio }}{% endif %}</strong><small class="d-block text-muted">{% if assignment.usuario %}{{ assignment.usuario.matricula }}{% else %}Equipamento{% endif %}</small></td><td data-label="Registrada">{{ assignment.atribuida_em|date:"d/m/Y H:i" }}</td><td data-label="Situação"><span class="health-status health-status-{% if assignment.ativa %}healthy{% else %}unknown{% endif %}"><span></span>{% if assignment.ativa %}Ativa{% else %}Revogada{% endif %}</span>{% if assignment.revogada_em %}<small class="d-block text-muted mt-1">{{ assignment.revogada_em|date:"d/m/Y H:i" }}</small>{% endif %}</td><td data-label="Observação">{% if assignment.ativa %}{{ assignment.observacoes|default:"-" }}{% else %}{{ assignment.motivo_revogacao }}{% endif %}</td><td data-label="Ação">{% if request.user.is_admin and assignment.ativa %}<form method="post" action="{% url 'revogar_atribuicao_licenca' assignment.pk %}" class="license-revoke-form">{% csrf_token %}<input class="form-control form-control-sm" name="motivo" required minlength="10" placeholder="Motivo da revogação"><button class="btn btn-sm btn-outline-danger" type="submit" title="Revogar atribuição" aria-label="Revogar atribuição"><i class="fa-solid fa-ban"></i></button></form>{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="5" class="text-center py-4 text-muted">Nenhuma atribuição manual registrada.</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+
+<section class="card app-card" aria-labelledby="license-history-title">
+  <div class="card-body px-4 pt-4 pb-3"><div class="section-kicker">Histórico verificável</div><h2 class="h5 mb-0" id="license-history-title">Auditoria imutável</h2></div>
+  <div class="table-responsive"><table class="table align-middle mb-0"><thead><tr><th>Data</th><th>Evento</th><th>Descrição</th><th>Responsável</th><th>Hash</th></tr></thead><tbody>{% for event in eventos %}<tr><td>{{ event.registrado_em|date:"d/m/Y H:i" }}</td><td>{{ event.get_tipo_display }}</td><td>{{ event.descricao }}</td><td>{{ event.realizado_por.nome_completo|default:"Sistema" }}</td><td><code title="{{ event.hash_registro }}">{{ event.hash_registro|slice:":12" }}...</code></td></tr>{% empty %}<tr><td colspan="5" class="text-center py-4 text-muted">Nenhum evento registrado.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% endblock %}

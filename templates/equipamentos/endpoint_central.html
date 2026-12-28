@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+{% block title %}Segurança dos endpoints | {{ app_name }}{% endblock %}
+{% block content %}
+<section class="hero-surface endpoint-hero mb-4">
+  <div class="d-flex justify-content-between align-items-start gap-4 flex-wrap">
+    <div>
+      <div class="hero-kicker"><i class="fa-solid fa-shield-halved"></i> Notebooks e desktops</div>
+      <h1 class="hero-title mb-2">Segurança dos endpoints</h1>
+      <p class="hero-text mb-0">Proteção do Windows, atualizações e softwares encontrados pelo agente.</p>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      <a class="btn btn-outline-light btn-lg" href="{% url 'asset_health' %}">
+        <i class="fa-solid fa-heart-pulse me-1"></i>Saúde dos ativos
+      </a>
+      <a class="btn btn-outline-light btn-lg" href="{% url 'central_licencas_software' %}">
+        <i class="fa-solid fa-file-contract me-1"></i>Licenças
+      </a>
+      {% if request.user.is_admin %}
+        <a class="btn btn-light btn-lg" href="{% url 'politicas_seguranca_endpoints' %}">
+          <i class="fa-solid fa-sliders me-1"></i>Políticas
+        </a>
+      {% endif %}
+    </div>
+  </div>
+</section>
+
+<section class="endpoint-overview mb-4" aria-label="Resumo de segurança dos endpoints">
+  <div class="endpoint-overview-lead">
+    <span class="endpoint-overview-icon"><i class="fa-solid fa-laptop-code"></i></span>
+    <div>
+      <span class="section-kicker">Visão do parque</span>
+      <strong>{{ total_count }} equipamento(s)</strong>
+      <small>{{ policies_count }} política(s) de software ativa(s)</small>
+    </div>
+  </div>
+  <div class="endpoint-overview-stats">
+    <a href="?status=critical{% if query %}&q={{ query|urlencode }}{% endif %}" class="endpoint-stat endpoint-stat-critical">
+      <strong>{{ status_counts.critical }}</strong><span>Ação imediata</span>
+    </a>
+    <a href="?status=warning{% if query %}&q={{ query|urlencode }}{% endif %}" class="endpoint-stat endpoint-stat-warning">
+      <strong>{{ status_counts.warning }}</strong><span>Atenção</span>
+    </a>
+    <a href="?status=healthy{% if query %}&q={{ query|urlencode }}{% endif %}" class="endpoint-stat endpoint-stat-healthy">
+      <strong>{{ status_counts.healthy }}</strong><span>Protegidos</span>
+    </a>
+    <a href="?status=unknown{% if query %}&q={{ query|urlencode }}{% endif %}" class="endpoint-stat endpoint-stat-unknown">
+      <strong>{{ status_counts.unknown }}</strong><span>Não verificados</span>
+    </a>
+  </div>
+</section>
+
+<section class="card app-card mb-4" aria-labelledby="endpoint-list-title">
+  <div class="card-body endpoint-toolbar">
+    <div>
+      <div class="section-kicker">Leitura operacional</div>
+      <h2 class="h5 mb-0" id="endpoint-list-title">Estado por equipamento</h2>
+    </div>
+    <form method="get" class="endpoint-search-form">
+      {% if status_filter %}<input type="hidden" name="status" value="{{ status_filter }}">{% endif %}
+      <div class="input-group">
+        <span class="input-group-text"><i class="fa-solid fa-magnifying-glass"></i></span>
+        <input class="form-control" type="search" name="q" value="{{ query }}" placeholder="Patrimônio, modelo, usuário ou host">
+        <button class="btn btn-primary" type="submit">Buscar</button>
+      </div>
+      {% if query or status_filter %}
+        <a class="btn btn-outline-secondary" href="{% url 'central_seguranca_endpoints' %}" title="Limpar filtros" aria-label="Limpar filtros">
+          <i class="fa-solid fa-xmark"></i>
+        </a>
+      {% endif %}
+    </form>
+  </div>
+  <div class="table-responsive">
+    <table class="table align-middle mb-0 endpoint-table">
+      <thead>
+        <tr>
+          <th>Equipamento</th>
+          <th>Estado</th>
+          <th>Windows</th>
+          <th>Antivírus</th>
+          <th>BitLocker</th>
+          <th>Atualizações</th>
+          <th>Softwares</th>
+          <th>Por que precisa de atenção</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+          <tr>
+            <td data-label="Equipamento">
+              <a class="fw-semibold" href="{% url 'detalhe_endpoint' row.equipment.id_patrimonio %}">{{ row.equipment.id_patrimonio }}</a>
+              <small class="d-block text-muted">{{ row.equipment.marca|default:"-" }} {{ row.equipment.modelo|default:"" }}</small>
+              <small class="d-block text-muted">{{ row.equipment.last_telemetria_agente.host_name|default:"Sem agente" }}</small>
+            </td>
+            <td data-label="Estado">
+              <span class="health-status health-status-{{ row.status.key }}"><span></span>{{ row.status.label }}</span>
+              <small class="d-block text-muted mt-1">{{ row.findings|length }} pendência(s)</small>
+            </td>
+            <td data-label="Windows">
+              {% if row.posture %}
+                <strong>{{ row.posture.os_nome|default:"Não identificado" }}</strong>
+                <small class="d-block text-muted">Build {{ row.posture.os_build|default:"-" }}</small>
+              {% else %}
+                <span class="text-muted">Não verificado</span>
+              {% endif %}
+            </td>
+            <td data-label="Antivírus">
+              {% if row.posture %}
+                <span class="endpoint-protection endpoint-protection-{{ row.posture.antivirus_status }}">{{ row.posture.get_antivirus_status_display }}</span>
+              {% else %}<span class="text-muted">Não verificado</span>{% endif %}
+            </td>
+            <td data-label="BitLocker">
+              {% if row.posture %}
+                <span class="endpoint-protection endpoint-protection-{{ row.posture.bitlocker_status }}">{{ row.posture.get_bitlocker_status_display }}</span>
+              {% else %}<span class="text-muted">Não verificado</span>{% endif %}
+            </td>
+            <td data-label="Atualizações">
+              {% if row.posture and row.posture.atualizacoes_pendentes != None %}
+                <strong>{{ row.posture.atualizacoes_pendentes }}</strong> pendente(s)
+                {% if row.posture.reinicializacao_pendente %}<small class="d-block text-warning-emphasis">Reinício necessário</small>{% endif %}
+              {% else %}<span class="text-muted">Não verificado</span>{% endif %}
+            </td>
+            <td data-label="Softwares"><strong>{{ row.equipment.software_count }}</strong> encontrado(s)</td>
+            <td data-label="Motivo" class="endpoint-reason-cell">
+              {% if row.top_finding %}
+                <strong>{{ row.top_finding.titulo }}</strong>
+                <small>{{ row.top_finding.motivo }}</small>
+              {% else %}
+                <strong class="text-success-emphasis">Nenhuma pendência ativa</strong>
+                <small>Os critérios configurados foram atendidos.</small>
+              {% endif %}
+            </td>
+            <td data-label="Ação">
+              <a class="btn btn-sm btn-outline-primary" href="{% url 'detalhe_endpoint' row.equipment.id_patrimonio %}" title="Abrir diagnóstico" aria-label="Abrir diagnóstico de {{ row.equipment.id_patrimonio }}">
+                <i class="fa-solid fa-chevron-right"></i>
+              </a>
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="9" class="text-center py-5 text-muted">Nenhum equipamento corresponde aos filtros.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if page.paginator.num_pages > 1 %}
+    <div class="card-body border-top d-flex justify-content-between align-items-center gap-3 flex-wrap">
+      <span class="small text-muted">Página {{ page.number }} de {{ page.paginator.num_pages }} · {{ page.paginator.count }} resultado(s)</span>
+      <div class="btn-group">
+        {% if page.has_previous %}
+          <a class="btn btn-sm btn-outline-primary" href="?q={{ query|urlencode }}&status={{ status_filter|urlencode }}&page={{ page.previous_page_number }}" title="Página anterior" aria-label="Página anterior"><i class="fa-solid fa-chevron-left"></i></a>
+        {% endif %}
+        {% if page.has_next %}
+          <a class="btn btn-sm btn-outline-primary" href="?q={{ query|urlencode }}&status={{ status_filter|urlencode }}&page={{ page.next_page_number }}" title="Próxima página" aria-label="Próxima página"><i class="fa-solid fa-chevron-right"></i></a>
+        {% endif %}
+      </div>
+    </div>
+  {% endif %}
+</section>
+
+<section class="endpoint-priority-band" aria-labelledby="priority-title">
+  <div class="endpoint-priority-head">
+    <div>
+      <div class="section-kicker">Fila de correção</div>
+      <h2 class="h5 mb-0" id="priority-title">O que fazer primeiro</h2>
+    </div>
+    <span>{{ active_findings|length }} prioridade(s) recente(s)</span>
+  </div>
+  <div class="endpoint-priority-list">
+    {% for finding in active_findings %}
+      <article class="endpoint-priority-item endpoint-priority-{{ finding.severidade }}">
+        <span class="endpoint-priority-marker"><i class="fa-solid {% if finding.severidade == 'critical' %}fa-circle-exclamation{% else %}fa-triangle-exclamation{% endif %}"></i></span>
+        <div>
+          <div class="endpoint-priority-title">
+            <a href="{% url 'detalhe_endpoint' finding.equipamento.id_patrimonio %}">{{ finding.equipamento.id_patrimonio }}</a>
+            <strong>{{ finding.titulo }}</strong>
+          </div>
+          <p>{{ finding.motivo }}</p>
+          <small><b>Próxima ação:</b> {{ finding.acao_recomendada }}</small>
+        </div>
+      </article>
+    {% empty %}
+      <div class="health-empty-state"><i class="fa-solid fa-circle-check"></i><span>Nenhuma correção pendente.</span></div>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

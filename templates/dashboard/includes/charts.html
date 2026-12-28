@@ -1,49 +1,122 @@
-<section class="mb-4" aria-labelledby="dashboard-charts-title">
-  <div class="d-flex justify-content-between align-items-end gap-2 flex-wrap mb-3">
-    <div>
-      <div class="section-kicker">Gráficos</div>
-      <h2 id="dashboard-charts-title" class="h5 mb-0">Leituras visuais do parque</h2>
-    </div>
-    <span class="badge badge-soft">Atualização ao vivo</span>
+<section class="dashboard-analytics" aria-label="Indicadores e graficos do sistema">
+  <div class="dashboard-kpi-strip">
+    <article class="dashboard-kpi dashboard-kpi-blue" data-dashboard-metric-card="assets_total">
+      <span class="dashboard-kpi-icon" aria-hidden="true"><i class="fa-solid fa-boxes-stacked"></i></span>
+      <div><strong data-dashboard-metric="assets_total">{{ total_equipamentos }}</strong><span>Ativos</span></div>
+      <small class="dashboard-kpi-change" data-dashboard-metric-change="assets_total"></small>
+    </article>
+    <article class="dashboard-kpi dashboard-kpi-teal" data-dashboard-metric-card="assets_in_use">
+      <span class="dashboard-kpi-icon" aria-hidden="true"><i class="fa-solid fa-laptop"></i></span>
+      <div><strong data-dashboard-metric="assets_in_use">{{ equipamentos_em_uso }}</strong><span>Em uso</span></div>
+      <small class="dashboard-kpi-change" data-dashboard-metric-change="assets_in_use"></small>
+    </article>
+    <article class="dashboard-kpi dashboard-kpi-amber" data-dashboard-metric-card="tickets_open">
+      <span class="dashboard-kpi-icon" aria-hidden="true"><i class="fa-solid fa-headset"></i></span>
+      <div><strong data-dashboard-metric="tickets_open">{{ chamados_abertos }}</strong><span>Chamados abertos</span></div>
+      <small class="dashboard-kpi-change" data-dashboard-metric-change="tickets_open"></small>
+    </article>
+    <article class="dashboard-kpi dashboard-kpi-red" data-dashboard-metric-card="sla_risk">
+      <span class="dashboard-kpi-icon" aria-hidden="true"><i class="fa-solid fa-stopwatch"></i></span>
+      <div><strong data-dashboard-metric="sla_risk">{{ chamados_sla_risco }}</strong><span>SLA em risco</span></div>
+      <small class="dashboard-kpi-change" data-dashboard-metric-change="sla_risk"></small>
+    </article>
   </div>
-  <div class="row g-4">
-    <div class="col-lg-6">
-      <div class="card app-card dashboard-chart-card dashboard-chart-card-blue h-100">
-        <div class="card-body">
-          <div class="d-flex justify-content-between align-items-start gap-3 mb-3">
-            <div>
-              <div class="section-kicker">Inventário</div>
-              <h3 class="h6 mb-1">Equipamentos por status</h3>
-              <p class="small text-muted mb-0">A composição do parque em tempo real.</p>
-            </div>
-            <span class="badge badge-soft">{{ total_equipamentos }}</span>
-          </div>
-          <div class="dashboard-chart-wrap" id="dashboard-status-chart-wrap">
-            <canvas id="dashboard-status-chart" aria-label="Distribuição de equipamentos por status" role="img">
-              Distribuição de equipamentos por status.
-            </canvas>
-          </div>
+
+  {% include "dashboard/includes/intelligence.html" %}
+
+  <div class="dashboard-mosaic">
+    <article class="dashboard-mosaic-card dashboard-mosaic-trend">
+      <header class="dashboard-mosaic-head">
+        <div>
+          <span class="dashboard-mosaic-eyebrow">Tendencia</span>
+          <h2>Movimento nos ultimos 6 meses</h2>
         </div>
-      </div>
-    </div>
-    <div class="col-lg-6">
-      <div class="card app-card dashboard-chart-card dashboard-chart-card-amber h-100">
-        <div class="card-body">
-          <div class="d-flex justify-content-between align-items-start gap-3 mb-3">
-            <div>
-              <div class="section-kicker">Suporte</div>
-              <h3 class="h6 mb-1">Chamados ativos por prioridade</h3>
-              <p class="small text-muted mb-0">Foco imediato da fila operacional.</p>
-            </div>
-            <span class="badge badge-soft">{{ chamados_abertos }}</span>
-          </div>
-          <div class="dashboard-chart-wrap" id="dashboard-priority-chart-wrap">
-            <canvas id="dashboard-priority-chart" aria-label="Chamados ativos por prioridade" role="img">
-              Chamados ativos por prioridade.
-            </canvas>
-          </div>
+        <div class="dashboard-inline-legend" aria-label="Legenda">
+          <span><i class="dashboard-legend-dot dashboard-legend-blue"></i>Chamados</span>
+          <span><i class="dashboard-legend-dot dashboard-legend-teal"></i>Ativos</span>
         </div>
+      </header>
+      <div class="dashboard-mosaic-chart dashboard-mosaic-chart-wide" id="dashboard-movement-chart-wrap">
+        <canvas id="dashboard-movement-chart" aria-label="Chamados e ativos cadastrados nos ultimos seis meses" role="img"></canvas>
       </div>
-    </div>
+    </article>
+
+    <article class="dashboard-mosaic-card dashboard-mosaic-status">
+      <header class="dashboard-mosaic-head">
+        <div>
+          <span class="dashboard-mosaic-eyebrow">Inventario</span>
+          <h2>Estado do parque</h2>
+        </div>
+        <span class="dashboard-mosaic-total" data-dashboard-card-total="assets_total">{{ total_equipamentos }}</span>
+      </header>
+      <div class="dashboard-mosaic-chart dashboard-mosaic-chart-doughnut" id="dashboard-status-chart-wrap">
+        <canvas id="dashboard-status-chart" aria-label="Equipamentos por status" role="img"></canvas>
+      </div>
+    </article>
+
+    <article class="dashboard-mosaic-card dashboard-mosaic-types">
+      <header class="dashboard-mosaic-head">
+        <div>
+          <span class="dashboard-mosaic-eyebrow">Catalogo</span>
+          <h2>Tipos de equipamento</h2>
+        </div>
+        <span class="dashboard-mosaic-total">Top 10</span>
+      </header>
+      <div class="dashboard-mosaic-chart dashboard-mosaic-chart-list" id="dashboard-type-chart-wrap">
+        <canvas id="dashboard-type-chart" aria-label="Tipos de equipamentos" role="img"></canvas>
+      </div>
+    </article>
+
+    <article class="dashboard-mosaic-card dashboard-mosaic-sites">
+      <header class="dashboard-mosaic-head">
+        <div>
+          <span class="dashboard-mosaic-eyebrow">Localizacao</span>
+          <h2>Ativos por site</h2>
+        </div>
+        <span class="dashboard-mosaic-total">Top 8</span>
+      </header>
+      <div class="dashboard-mosaic-chart" id="dashboard-site-chart-wrap">
+        <canvas id="dashboard-site-chart" aria-label="Equipamentos por site" role="img"></canvas>
+      </div>
+    </article>
+
+    <article class="dashboard-mosaic-card dashboard-mosaic-sla">
+      <header class="dashboard-mosaic-head">
+        <div>
+          <span class="dashboard-mosaic-eyebrow">Atendimento</span>
+          <h2>SLA dos chamados</h2>
+        </div>
+        <span class="dashboard-mosaic-total dashboard-mosaic-total-danger" data-dashboard-card-total="sla_risk">{{ chamados_sla_risco }} em risco</span>
+      </header>
+      <div class="dashboard-mosaic-chart dashboard-mosaic-chart-doughnut" id="dashboard-sla-chart-wrap">
+        <canvas id="dashboard-sla-chart" aria-label="Chamados por SLA" role="img"></canvas>
+      </div>
+    </article>
+
+    <article class="dashboard-mosaic-card dashboard-mosaic-priority">
+      <header class="dashboard-mosaic-head">
+        <div>
+          <span class="dashboard-mosaic-eyebrow">Urgencia</span>
+          <h2>Prioridade dos chamados</h2>
+        </div>
+        <span class="dashboard-mosaic-total" data-dashboard-card-total="tickets_open">{{ chamados_abertos }}</span>
+      </header>
+      <div class="dashboard-mosaic-chart" id="dashboard-priority-chart-wrap">
+        <canvas id="dashboard-priority-chart" aria-label="Chamados por prioridade" role="img"></canvas>
+      </div>
+    </article>
+
+    <article class="dashboard-mosaic-card dashboard-mosaic-sector">
+      <header class="dashboard-mosaic-head">
+        <div>
+          <span class="dashboard-mosaic-eyebrow">Demanda</span>
+          <h2>Chamados por setor</h2>
+        </div>
+        <span class="dashboard-mosaic-total">Top 8</span>
+      </header>
+      <div class="dashboard-mosaic-chart" id="dashboard-sector-chart-wrap">
+        <canvas id="dashboard-sector-chart" aria-label="Chamados por setor" role="img"></canvas>
+      </div>
+    </article>
   </div>
 </section>

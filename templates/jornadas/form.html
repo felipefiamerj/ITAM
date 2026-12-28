@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Nova jornada | {{ app_name }}{% endblock %}
+{% block content %}
+<section class="page-heading mb-4">
+  <div><div class="section-kicker">Jornada do colaborador</div><h1 class="page-title mb-2">Iniciar nova jornada</h1><p class="page-subtitle mb-0">O chamado, as tarefas e os controles serão criados automaticamente após a confirmação.</p></div>
+  <a class="btn btn-outline-secondary" href="{% url 'lista_jornadas' %}"><i class="fa-solid fa-arrow-left me-1"></i>Voltar</a>
+</section>
+<form method="post" class="journey-form-layout">
+  {% csrf_token %}
+  <section class="lifecycle-panel" aria-labelledby="journey-main-data">
+    <div class="lifecycle-panel-head"><div><div class="section-kicker">Planejamento</div><h2 class="h5 mb-0" id="journey-main-data">Dados principais</h2></div><span class="badge badge-soft">Campos obrigatórios</span></div>
+    {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+    <div class="row g-3">
+      <div class="col-md-4"><label class="form-label" for="{{ form.tipo.id_for_label }}">{{ form.tipo.label }}</label>{{ form.tipo }}{{ form.tipo.errors }}</div>
+      <div class="col-md-8"><label class="form-label" for="{{ form.colaborador.id_for_label }}">{{ form.colaborador.label }}</label>{{ form.colaborador }}{{ form.colaborador.errors }}</div>
+      <div class="col-md-6"><label class="form-label" for="{{ form.gestor.id_for_label }}">{{ form.gestor.label }}</label>{{ form.gestor }}<div class="form-text">Se ficar vazio, será usado o gestor do cadastro do colaborador.</div>{{ form.gestor.errors }}</div>
+      <div class="col-md-6"><label class="form-label" for="{{ form.responsavel.id_for_label }}">{{ form.responsavel.label }}</label>{{ form.responsavel }}{{ form.responsavel.errors }}</div>
+      <div class="col-md-4"><label class="form-label" for="{{ form.data_efetiva.id_for_label }}">{{ form.data_efetiva.label }}</label>{{ form.data_efetiva }}{{ form.data_efetiva.errors }}</div>
+      <div class="col-md-8"><label class="form-label" for="{{ form.kit.id_for_label }}">Kit de equipamentos</label>{{ form.kit }}<div class="form-text">Opcional para transferência e ignorado em desligamentos.</div>{{ form.kit.errors }}</div>
+    </div>
+  </section>
+  <section class="lifecycle-panel" aria-labelledby="journey-destination-data">
+    <div class="lifecycle-panel-head"><div><div class="section-kicker">Destino</div><h2 class="h5 mb-0" id="journey-destination-data">Localização e contexto</h2></div></div>
+    <div class="row g-3">
+      <div class="col-md-4"><label class="form-label" for="{{ form.site_destino.id_for_label }}">{{ form.site_destino.label }}</label>{{ form.site_destino }}{{ form.site_destino.errors }}</div>
+      <div class="col-md-4"><label class="form-label" for="{{ form.setor_destino.id_for_label }}">{{ form.setor_destino.label }}</label>{{ form.setor_destino }}{{ form.setor_destino.errors }}</div>
+      <div class="col-md-4"><label class="form-label" for="{{ form.andar_sala_destino.id_for_label }}">{{ form.andar_sala_destino.label }}</label>{{ form.andar_sala_destino }}{{ form.andar_sala_destino.errors }}</div>
+      <div class="col-12"><label class="form-label" for="{{ form.motivo.id_for_label }}">{{ form.motivo.label }}</label>{{ form.motivo }}{{ form.motivo.errors }}</div>
+      <div class="col-12"><label class="form-label" for="{{ form.observacoes.id_for_label }}">{{ form.observacoes.label }}</label>{{ form.observacoes }}{{ form.observacoes.errors }}</div>
+    </div>
+  </section>
+  <div class="d-flex justify-content-end gap-2"><a class="btn btn-outline-secondary" href="{% url 'lista_jornadas' %}">Cancelar</a><button class="btn btn-primary" type="submit"><i class="fa-solid fa-play me-1"></i>Iniciar jornada</button></div>
+</form>
+{% endblock %}

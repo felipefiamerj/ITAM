@@ -62,7 +62,7 @@ def _safe_next_url(request, next_url):
 
 
 def _site_name():
-    return getattr(settings, 'APP_NAME', 'FIAME System')
+    return getattr(settings, 'APP_NAME', 'ITAM FIAME')
 
 
 def _absolute_url(request, relative_path):

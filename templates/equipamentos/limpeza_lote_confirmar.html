@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Confirmar limpeza | {{ app_name }}{% endblock %}
+{% block content %}
+<section class="hero-surface mb-4">
+  <div class="d-flex justify-content-between align-items-start gap-4 flex-wrap">
+    <div>
+      <div class="hero-kicker"><i class="fa-solid fa-shield-halved"></i> Acao critica</div>
+      <h1 class="hero-title mb-2">Confirmar limpeza do lote #{{ lote.pk }}</h1>
+      <p class="hero-text mb-0">{{ lote.descricao|default:"Importacao sem descricao" }} · {{ impacto.equipamentos }} equipamentos rastreados</p>
+    </div>
+    <a class="btn btn-light btn-lg" href="{% url 'higiene_dados' %}?lote={{ lote.pk }}">
+      <i class="fa-solid fa-arrow-left me-1"></i>Voltar
+    </a>
+  </div>
+</section>
+
+<section class="lifecycle-panel mb-4" aria-labelledby="cleanup-impact-title">
+  <div class="lifecycle-panel-head">
+    <div>
+      <div class="section-kicker">Impacto confirmado</div>
+      <h2 class="h5 mb-0" id="cleanup-impact-title">Registros alcançados</h2>
+    </div>
+    <span class="status-pill status-pill-danger">Irreversivel sem restauracao</span>
+  </div>
+  <div class="data-impact-grid">
+    <div><span>Equipamentos</span><strong>{{ impacto.equipamentos }}</strong></div>
+    <div><span>Movimentacoes artificiais</span><strong>{{ impacto.movimentacoes }}</strong></div>
+    <div><span>Alertas derivados</span><strong>{{ impacto.alertas_ciclo_vida }}</strong></div>
+    <div><span>Reservas artificiais</span><strong>{{ impacto.reservas }}</strong></div>
+    <div><span>Chamados preservados</span><strong>{{ impacto.chamados }}</strong></div>
+    <div><span>Itens com vinculo removido</span><strong>{{ impacto.itens_entregues }}</strong></div>
+  </div>
+  <div class="alert alert-warning m-4 mt-0 mb-0">
+    Os chamados permanecem no historico. Apenas os vinculos com os patrimonios artificiais serao removidos.
+  </div>
+</section>
+
+<section class="lifecycle-panel" aria-labelledby="cleanup-confirm-title">
+  <div class="lifecycle-panel-head">
+    <div>
+      <div class="section-kicker">Confirmacao forte</div>
+      <h2 class="h5 mb-0" id="cleanup-confirm-title">Backup, senha e 2FA</h2>
+    </div>
+    <span class="{% if integridade.valid %}text-success{% else %}text-danger{% endif %} fw-semibold">
+      <i class="fa-solid {% if integridade.valid %}fa-circle-check{% else %}fa-circle-xmark{% endif %} me-1"></i>{{ integridade.message }}
+    </span>
+  </div>
+  <div class="p-4">
+    {% if bloqueio %}<div class="alert alert-danger">{{ bloqueio }}</div>{% endif %}
+    {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+    <form method="post" class="row g-3">
+      {% csrf_token %}
+      <div class="col-md-6">
+        {{ form.current_password.label_tag }}
+        {{ form.current_password }}
+        {% for error in form.current_password.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+      </div>
+      <div class="col-md-6">
+        {{ form.two_factor_code.label_tag }}
+        {{ form.two_factor_code }}
+        {% for error in form.two_factor_code.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+      </div>
+      <div class="col-12">
+        {{ form.confirmacao.label_tag }}
+        {{ form.confirmacao }}
+        <div class="form-text">{{ frase_esperada }}</div>
+        {% for error in form.confirmacao.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+      </div>
+      <div class="col-12">
+        <div class="form-check">
+          {{ form.ciente }}
+          <label class="form-check-label" for="{{ form.ciente.id_for_label }}">{{ form.ciente.label }}</label>
+        </div>
+        {% for error in form.ciente.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+      </div>
+      <div class="col-12 d-flex gap-2 flex-wrap">
+        <button class="btn btn-danger" type="submit" {% if bloqueio %}disabled{% endif %}>
+          <i class="fa-solid fa-database me-1"></i>Criar backup e excluir lote
+        </button>
+        <a class="btn btn-outline-secondary" href="{% url 'higiene_dados' %}?lote={{ lote.pk }}">Cancelar</a>
+      </div>
+    </form>
+  </div>
+</section>
+{% endblock %}

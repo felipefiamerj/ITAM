@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Kits de equipamentos | {{ app_name }}{% endblock %}
+{% block content %}
+<section class="page-heading mb-4">
+  <div><div class="section-kicker">Padronização</div><h1 class="page-title mb-2">Kits de equipamentos</h1><p class="page-subtitle mb-0">Defina conjuntos reais por função, site ou setor para acelerar admissões e transferências.</p></div>
+  <div class="d-flex gap-2"><a class="btn btn-outline-secondary" href="{% url 'lista_jornadas' %}"><i class="fa-solid fa-arrow-left me-1"></i>Jornadas</a><a class="btn btn-primary" href="{% url 'criar_kit_jornada' %}"><i class="fa-solid fa-plus me-1"></i>Novo kit</a></div>
+</section>
+<section class="lifecycle-panel">
+  <div class="lifecycle-panel-head"><div><div class="section-kicker">Catálogo</div><h2 class="h5 mb-0">Kits configurados</h2></div><span class="badge badge-soft">{{ kits|length }}</span></div>
+  <div class="journey-kit-grid">
+    {% for kit in kits %}
+      <article class="journey-kit-item">
+        <div class="d-flex justify-content-between gap-3 align-items-start"><div><span class="journey-status {% if kit.ativo %}journey-status-concluida{% else %}journey-status-cancelada{% endif %}">{% if kit.ativo %}Ativo{% else %}Inativo{% endif %}</span><h3 class="h5 mt-2 mb-1">{{ kit.nome }}</h3><p class="small text-muted mb-0">{{ kit.perfil|default:"Perfil geral" }} · {{ kit.site|default:"Todos os sites" }} · {{ kit.setor|default:"Todos os setores" }}</p></div><a class="btn btn-sm btn-outline-primary" href="{% url 'editar_kit_jornada' kit.pk %}" title="Editar kit"><i class="fa-solid fa-pen-to-square"></i></a></div>
+        <div class="journey-kit-items mt-3">
+          {% for item in kit.itens.all %}<div><i class="fa-solid fa-box"></i><span>{{ item.tipo_display }} x{{ item.quantidade }}</span>{% if item.obrigatorio %}<strong>Obrigatório</strong>{% else %}<span>Opcional</span>{% endif %}</div>{% empty %}<span class="text-muted small">Sem itens cadastrados.</span>{% endfor %}
+        </div>
+        <div class="small text-muted mt-3">Usado em {{ kit.total_jornadas }} jornada{{ kit.total_jornadas|pluralize }}</div>
+      </article>
+    {% empty %}
+      <div class="health-empty-state py-5"><i class="fa-solid fa-box-open"></i><strong>Nenhum kit configurado</strong><span>Cadastre o primeiro kit com os equipamentos usados de verdade pela sua empresa.</span></div>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}Plano de conformidade | {{ equipamento.id_patrimonio }}{% endblock %}
+{% block content %}
+<section class="hero-surface mb-4">
+  <div class="d-flex justify-content-between align-items-start gap-4 flex-wrap">
+    <div>
+      <div class="hero-kicker"><i class="fa-solid fa-list-check"></i> Plano de ação</div>
+      <h1 class="hero-title mb-2">{{ equipamento.id_patrimonio }}</h1>
+      <div class="d-flex align-items-center gap-2 flex-wrap">
+        <span class="status-pill status-pill-dark">{{ achado.origem_label }}</span>
+        <span class="status-pill status-pill-dark">{% if achado.severidade == 'critical' %}Crítico{% else %}Atenção{% endif %}</span>
+        {% if plano %}<span class="status-pill status-pill-dark">{{ plano.get_status_display }}</span>{% endif %}
+      </div>
+    </div>
+    <a class="btn btn-light btn-lg" href="{% url 'central_conformidade' %}?categoria=plans">
+      <i class="fa-solid fa-arrow-left me-1"></i>Central
+    </a>
+  </div>
+</section>
+
+<div class="row g-4">
+  <div class="col-lg-5">
+    <section class="card app-card h-100" aria-labelledby="finding-title">
+      <div class="card-body p-4">
+        <div class="section-kicker">Achado</div>
+        <h2 class="h5 mb-2" id="finding-title">{{ achado.titulo }}</h2>
+        <p class="text-muted">{{ achado.descricao }}</p>
+        <dl class="passport-control-list mb-0">
+          <dt>Equipamento</dt><dd><a href="{% url 'detalhe_equipamento' equipamento.id_patrimonio %}">{{ equipamento.id_patrimonio }}</a></dd>
+          <dt>Responsável atual</dt><dd>{{ equipamento.responsavel.nome_completo|default:"-" }}</dd>
+          <dt>Localização</dt><dd>{{ equipamento.localizacao_resumida }}</dd>
+          <dt>Detectado em</dt><dd>{{ achado.detectado_em|date:"d/m/Y H:i"|default:"-" }}</dd>
+          <dt>Condição da fonte</dt>
+          <dd>{% if achado.ativo %}<span class="text-danger fw-semibold">Ativa</span>{% else %}<span class="text-success fw-semibold">Regularizada</span>{% endif %}</dd>
+        </dl>
+        {% if plano %}
+          <div class="compliance-audit mt-3">
+            <span>Criado por {{ plano.criado_por.nome_completo|default:"Sistema" }} em {{ plano.created_at|date:"d/m/Y H:i" }}</span>
+            <span>Última atualização: {{ plano.updated_at|date:"d/m/Y H:i" }}</span>
+          </div>
+        {% endif %}
+      </div>
+    </section>
+  </div>
+  <div class="col-lg-7">
+    <section class="card app-card" aria-labelledby="action-plan-title">
+      <div class="card-body p-4">
+        <div class="section-kicker">Tratamento</div>
+        <h2 class="h5 mb-3" id="action-plan-title">Acompanhamento do plano</h2>
+        <form method="post" class="row g-3">
+          {% csrf_token %}
+          {% if form.non_field_errors %}<div class="col-12">{{ form.non_field_errors }}</div>{% endif %}
+          <div class="col-md-6">
+            {{ form.status.label_tag }}
+            {{ form.status }}
+            {{ form.status.errors }}
+          </div>
+          <div class="col-md-6">
+            {{ form.responsavel.label_tag }}
+            {{ form.responsavel }}
+            {{ form.responsavel.errors }}
+          </div>
+          <div class="col-md-5">
+            {{ form.prazo.label_tag }}
+            {{ form.prazo }}
+            {{ form.prazo.errors }}
+          </div>
+          <div class="col-12">
+            {{ form.acao.label_tag }}
+            {{ form.acao }}
+            {{ form.acao.errors }}
+          </div>
+          <div class="col-12">
+            {{ form.evidencia.label_tag }}
+            {{ form.evidencia }}
+            {{ form.evidencia.errors }}
+          </div>
+          <div class="col-12 d-flex justify-content-end gap-2 flex-wrap">
+            <a class="btn btn-outline-secondary" href="{% url 'central_conformidade' %}?categoria=plans">Cancelar</a>
+            <button class="btn btn-primary" type="submit">
+              <i class="fa-solid fa-floppy-disk me-1"></i>Salvar plano
+            </button>
+          </div>
+        </form>
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

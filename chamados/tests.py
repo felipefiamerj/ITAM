@@ -1,4 +1,5 @@
 ﻿import json
+import re
 from datetime import timedelta
 
 from django.core import mail
@@ -468,6 +469,11 @@ class ChamadoModelTests(TestCase):
         self.assertContains(response, 'PAT-3002')
         self.assertContains(response, 'Adaptador')
         self.assertContains(response, 'Mouse')
+
+        pdf_response = self.client.get(reverse('termo_chamado_pdf', args=[chamado.pk]))
+        self.assertEqual(pdf_response.status_code, 200)
+        self.assertEqual(pdf_response['Content-Type'], 'application/pdf')
+        self.assertEqual(len(re.findall(rb'/Type\s*/Page\b', pdf_response.content)), 1)
 
     def test_detalhe_chamado_exibe_link_de_assinatura_digital(self):
         operacional = Usuario.objects.create_user(
@@ -1210,7 +1216,7 @@ class ChamadoModelTests(TestCase):
         self.assertEqual(payload['results'][0]['id'], chamado.pk)
         self.assertEqual(payload['results'][0]['fluxo_etapa'], EtapaFluxoChamado.TRIAGEM)
 
-    def test_admin_pode_excluir_chamado_e_devolver_reservas(self):
+    def test_admin_pode_cancelar_chamado_e_devolver_reservas(self):
         admin = Usuario.objects.create_user(
             matricula='3010',
             password='senha-forte-123',
@@ -1219,8 +1225,8 @@ class ChamadoModelTests(TestCase):
             nivel_acesso=NivelAcesso.ADMIN,
         )
         chamado = Chamado.objects.create(
-            titulo='Chamado para exclusao',
-            descricao='Chamado criado para validar a exclusao administrativa.',
+            titulo='Chamado para cancelamento',
+            descricao='Chamado criado para validar o cancelamento administrativo.',
             solicitante=admin,
             status=StatusChamado.FILA,
         )
@@ -1255,16 +1261,27 @@ class ChamadoModelTests(TestCase):
         )
 
         self.client.force_login(admin)
-        response = self.client.post(reverse('excluir_chamado', args=[chamado.pk]))
+        response = self.client.post(
+            reverse('cancelar_chamado', args=[chamado.pk]),
+            {'motivo_cancelamento': 'Solicitacao aberta em duplicidade.'},
+        )
 
         self.assertRedirects(response, reverse('chamados'))
-        self.assertFalse(Chamado.objects.filter(pk=chamado.pk).exists())
-        self.assertEqual(ReservaEstoque.objects.filter(chamado_id=chamado.pk).count(), 0)
+        chamado.refresh_from_db()
+        self.assertEqual(chamado.status, StatusChamado.CANCELADO)
+        self.assertEqual(chamado.fluxo_etapa, EtapaFluxoChamado.ENCERRADO)
+        self.assertEqual(chamado.cancelado_por, admin)
+        self.assertEqual(chamado.motivo_cancelamento, 'Solicitacao aberta em duplicidade.')
+        self.assertEqual(ReservaEstoque.objects.filter(chamado_id=chamado.pk).count(), 2)
         self.assertFalse(
             ReservaEstoque.objects.filter(
                 chamado_id=chamado.pk,
                 status__in=[StatusReservaEstoque.RESERVADA, StatusReservaEstoque.SEPARADA],
             ).exists()
+        )
+        self.assertEqual(
+            ReservaEstoque.objects.filter(chamado_id=chamado.pk, status=StatusReservaEstoque.CANCELADA).count(),
+            2,
         )
 
         primeiro.refresh_from_db()
@@ -1272,7 +1289,29 @@ class ChamadoModelTests(TestCase):
         self.assertEqual(primeiro.status, StatusEquipamento.EM_ESTOQUE)
         self.assertEqual(segundo.status, StatusEquipamento.EM_ESTOQUE)
 
-    def test_nao_admin_nao_pode_excluir_chamado(self):
+    def test_cancelamento_de_chamado_exige_motivo(self):
+        admin = Usuario.objects.create_user(
+            matricula='3012',
+            password='senha-forte-123',
+            first_name='Admin',
+            last_name='SemMotivo',
+            nivel_acesso=NivelAcesso.ADMIN,
+        )
+        chamado = Chamado.objects.create(
+            titulo='Chamado sem motivo',
+            descricao='Chamado criado para validar motivo obrigatorio.',
+            solicitante=admin,
+            status=StatusChamado.FILA,
+        )
+
+        self.client.force_login(admin)
+        response = self.client.post(reverse('cancelar_chamado', args=[chamado.pk]))
+
+        self.assertRedirects(response, reverse('detalhe_chamado', args=[chamado.pk]))
+        chamado.refresh_from_db()
+        self.assertEqual(chamado.status, StatusChamado.FILA)
+
+    def test_nao_admin_nao_pode_cancelar_chamado(self):
         tecnico = Usuario.objects.create_user(
             matricula='3011',
             password='senha-forte-123',
@@ -1288,7 +1327,7 @@ class ChamadoModelTests(TestCase):
         )
 
         self.client.force_login(tecnico)
-        response = self.client.post(reverse('excluir_chamado', args=[chamado.pk]))
+        response = self.client.post(reverse('cancelar_chamado', args=[chamado.pk]))
 
         self.assertRedirects(response, reverse('detalhe_chamado', args=[chamado.pk]))
         self.assertTrue(Chamado.objects.filter(pk=chamado.pk).exists())

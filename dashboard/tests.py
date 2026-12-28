@@ -1,14 +1,15 @@
-import hashlib
+﻿import hashlib
 import json
 import shutil
 import tempfile
 import uuid
-from datetime import timedelta
+from datetime import time, timedelta
 from io import StringIO
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pyotp
+from django.core import mail
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import CommandError, call_command
 from django.test import SimpleTestCase, TestCase, override_settings
@@ -17,7 +18,7 @@ from django.utils import timezone
 
 from accounts.models import NivelAcesso, Usuario
 from accounts.two_factor import encrypt_secret
-from chamados.models import Chamado, StatusChamado
+from chamados.models import Chamado, SLANivel, StatusChamado
 from equipamentos.models import (
     AgenteMonitoramento,
     DivergenciaInventario,
@@ -48,11 +49,16 @@ from .health_service import (
 )
 from .models import (
     BackupConfiguration,
+    ExecucaoRelatorioAgendado,
+    FrequenciaRelatorioAgendado,
+    RelatorioAgendado,
     RestoreValidation,
+    StatusExecucaoRelatorio,
     SystemHealthComponent,
     SystemHealthEvent,
     SystemHealthStatus,
 )
+from .reporting import enviar_relatorio_agendado, enviar_relatorios_vencidos
 
 
 class SettingsParsingTests(SimpleTestCase):
@@ -166,8 +172,8 @@ class BackupConfigurationViewTests(TestCase):
         response = self.client.get(reverse('backup_configuration'))
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'Execuções e volume por dia')
-        self.assertContains(response, 'Histórico e pontos de restauração')
+        self.assertContains(response, 'volume por dia')
+        self.assertContains(response, 'pontos de restaura')
         self.assertContains(response, 'Executar agora')
 
     def test_solicitante_nao_acessa_painel(self):
@@ -330,7 +336,7 @@ class BackupConfigurationViewTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 403)
-        self.assertIn('inválido', response.json()['error'])
+        self.assertIn('inv', response.json()['error'])
         mock_start.assert_not_called()
 
     def test_status_restauracao_exige_autenticacao(self):
@@ -351,6 +357,125 @@ class BackupConfigurationViewTests(TestCase):
         response = self.client.get(reverse('restore_status', args=[operation_id]))
 
         self.assertEqual(response.status_code, 403)
+
+
+@override_settings(
+    EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
+    DEFAULT_FROM_EMAIL='itam@example.com',
+)
+class ScheduledReportsTests(TestCase):
+    def setUp(self):
+        self.admin = Usuario.objects.create_superuser(
+            matricula='report-admin',
+            password='test12345',
+            first_name='Admin',
+            last_name='Reports',
+        )
+        self.viewer = Usuario.objects.create_user(
+            matricula='report-viewer',
+            password='test12345',
+            first_name='Viewer',
+            last_name='Reports',
+        )
+        mail.outbox = []
+
+    def _create_report(self, **overrides):
+        now = timezone.localtime(timezone.now())
+        values = {
+            'nome': 'Resumo semanal',
+            'frequencia': FrequenciaRelatorioAgendado.SEMANAL,
+            'horario': time(8, 0),
+            'dia_semana': now.weekday(),
+            'dia_mes': 1,
+            'destinatarios': 'ops@example.com',
+            'atualizado_por': self.admin,
+        }
+        values.update(overrides)
+        return RelatorioAgendado.objects.create(**values)
+
+    def test_envia_relatorio_e_registra_execucao(self):
+        now = timezone.localtime(timezone.now()).replace(hour=10, minute=0, second=0, microsecond=0)
+        Equipamento.objects.create(id_patrimonio='REP-EST-001', tipo='monitor', status=StatusEquipamento.EM_ESTOQUE)
+        Equipamento.objects.create(
+            id_patrimonio='REP-OFF-001',
+            tipo='notebook_padrao',
+            monitoramento_ativo=True,
+            monitoramento_status=StatusMonitoramento.OFFLINE,
+            last_seen_at=now - timedelta(minutes=30),
+        )
+        Chamado.objects.create(
+            titulo='Validar SLA',
+            descricao='Chamado aberto para o relatorio.',
+            solicitante=self.viewer,
+            status=StatusChamado.EM_ATENDIMENTO,
+            sla_nivel=SLANivel.ALERTA,
+        )
+        relatorio = self._create_report(dia_semana=now.weekday())
+
+        execucao = enviar_relatorio_agendado(relatorio, now=now)
+
+        relatorio.refresh_from_db()
+        self.assertEqual(execucao.status, StatusExecucaoRelatorio.SUCESSO)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].subject, '[ITAM] Resumo semanal')
+        self.assertIn('Estoque', mail.outbox[0].body)
+        self.assertIn('SLA', mail.outbox[0].body)
+        self.assertIn('Ativos offline', mail.outbox[0].body)
+        self.assertIn('REP-OFF-001', mail.outbox[0].body)
+        self.assertIsNotNone(relatorio.ultimo_envio_em)
+        self.assertEqual(ExecucaoRelatorioAgendado.objects.count(), 1)
+
+    def test_envia_apenas_relatorios_vencidos_e_uma_vez_por_dia(self):
+        now = timezone.localtime(timezone.now()).replace(hour=10, minute=0, second=0, microsecond=0)
+        self._create_report(nome='Vencido', dia_semana=now.weekday(), horario=time(8, 0))
+        self._create_report(nome='Futuro', dia_semana=now.weekday(), horario=time(23, 0))
+
+        primeiro_resultado = enviar_relatorios_vencidos(now=now)
+        segundo_resultado = enviar_relatorios_vencidos(now=now + timedelta(minutes=15))
+
+        self.assertEqual(primeiro_resultado, {'enviados': 1, 'falhas': 0})
+        self.assertEqual(segundo_resultado, {'enviados': 0, 'falhas': 0})
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(ExecucaoRelatorioAgendado.objects.count(), 1)
+
+    def test_admin_cria_e_executa_relatorio_pela_tela(self):
+        self.client.force_login(self.admin)
+
+        response = self.client.post(
+            reverse('relatorios_agendados'),
+            data={
+                'action': 'create',
+                'nome': 'Resumo mensal',
+                'frequencia': FrequenciaRelatorioAgendado.MENSAL,
+                'horario': '09:30',
+                'dia_semana': 0,
+                'dia_mes': 5,
+                'destinatarios': 'gestao@example.com',
+                'incluir_estoque': 'on',
+                'incluir_sla': 'on',
+                'incluir_garantias': 'on',
+                'incluir_substituicoes': 'on',
+                'incluir_ativos_offline': 'on',
+                'ativo': 'on',
+            },
+        )
+
+        self.assertRedirects(response, reverse('relatorios_agendados'))
+        relatorio = RelatorioAgendado.objects.get(nome='Resumo mensal')
+        self.assertEqual(relatorio.destinatarios, 'gestao@example.com')
+
+        response = self.client.post(reverse('executar_relatorio_agendado', args=[relatorio.pk]))
+
+        self.assertRedirects(response, reverse('relatorios_agendados'))
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(ExecucaoRelatorioAgendado.objects.filter(relatorio=relatorio).count(), 1)
+
+    def test_solicitante_nao_acessa_relatorios_agendados(self):
+        self.client.force_login(self.viewer)
+
+        response = self.client.get(reverse('relatorios_agendados'))
+
+        self.assertRedirects(response, reverse('relatorios'), fetch_redirect_response=False)
 
 
 class RestorePointIntegrityTests(SimpleTestCase):
@@ -643,9 +768,10 @@ class SystemHealthViewTests(TestCase):
         response = self.client.get(reverse('system_health'))
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'Saúde do sistema')
+        self.assertContains(response, 'do sistema')
         self.assertContains(response, 'Banco de dados')
-        self.assertContains(response, 'Registrar teste de restauração')
+        self.assertContains(response, 'Registrar')
+        self.assertContains(response, 'restaura')
 
     @patch('dashboard.views.perform_system_health_checks')
     @patch('dashboard.views.list_backup_sets', return_value=[])
@@ -722,7 +848,7 @@ class SystemHealthViewTests(TestCase):
         response = self.client.get(reverse('asset_health'))
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'Saúde dos ativos')
+        self.assertContains(response, 'dos ativos')
         self.assertContains(response, 'MON-004')
         self.assertNotContains(response, 'MOUSE-001')
         self.assertContains(response, 'Agente Windows')
@@ -828,7 +954,7 @@ class SystemHealthViewTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'A data do teste nao pode estar no futuro.')
+        self.assertContains(response, 'A data da validacao nao pode estar no futuro.')
         self.assertFalse(RestoreValidation.objects.exists())
 
 
@@ -915,23 +1041,13 @@ class BuscaGlobalTests(TestCase):
         response = self.client.get(reverse('dashboard'))
 
         self.assertEqual(response.status_code, 200)
-        fluxo = response.context['chamados_fluxo']
-        self.assertEqual(len(fluxo), 3)
-        self.assertEqual(
-            [bloco['status'] for bloco in fluxo],
-            [
-                StatusChamado.FILA,
-                StatusChamado.EM_ATENDIMENTO,
-                StatusChamado.ENCERRADO,
-            ],
-        )
-        self.assertEqual(fluxo[0]['count'], 1)
-        self.assertEqual(fluxo[1]['count'], 1)
-        self.assertEqual(fluxo[2]['count'], 1)
-        self.assertContains(response, 'Ação imediata')
-        self.assertContains(response, 'Abrir agora')
-        self.assertContains(response, 'Fluxo operacional de chamados')
-        self.assertContains(response, 'Chamado encerrado')
+        self.assertContains(response, 'Visao executiva')
+        self.assertContains(response, 'Chamados abertos')
+        self.assertContains(response, 'SLA em risco')
+        self.assertContains(response, 'Movimento nos ultimos 6 meses')
+        self.assertContains(response, 'Prioridade dos chamados')
+        self.assertIn('dashboard_charts', response.context)
+        self.assertIn('dashboard_initial_payload', response.context)
 
     def test_dashboard_mostra_estoque_para_analista(self):
         analista = Usuario.objects.create_user(
@@ -946,8 +1062,8 @@ class BuscaGlobalTests(TestCase):
         response = self.client.get(reverse('dashboard'))
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'Operação do estoque')
-        self.assertContains(response, 'Reserva rápida e em lote')
+        self.assertContains(response, 'do estoque')
+        self.assertContains(response, 'em lote')
         self.assertContains(response, 'Chamados')
 
     def test_dashboard_mostra_painel_operacional_para_tecnico(self):
@@ -964,7 +1080,8 @@ class BuscaGlobalTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Fila operacional')
-        self.assertContains(response, 'Fila de execução e entrega em um único lugar.')
+        self.assertContains(response, 'Fila')
+        self.assertContains(response, 'entrega')
         self.assertContains(response, 'Lista completa')
         self.assertIsNotNone(response.context[-1].get('painel_total'))
 

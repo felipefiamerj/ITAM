@@ -17,7 +17,7 @@ def health_view(request):
     healthy = all(check['ok'] for check in checks.values())
     payload = {
         'status': 'ok' if healthy else 'unhealthy',
-        'app': getattr(settings, 'APP_SHORT_NAME', 'FIAME'),
+        'app': getattr(settings, 'APP_SHORT_NAME', 'ITAM FIAME'),
         'timestamp': timezone.now().isoformat(),
         'checks': checks,
     }

@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}Políticas dos endpoints | {{ app_name }}{% endblock %}
+{% block content %}
+<section class="hero-surface endpoint-policy-hero mb-4">
+  <div class="d-flex justify-content-between align-items-start gap-4 flex-wrap">
+    <div>
+      <div class="hero-kicker"><i class="fa-solid fa-list-check"></i> Administração</div>
+      <h1 class="hero-title mb-2">Políticas dos endpoints</h1>
+      <p class="hero-text mb-0">Critérios usados para transformar a coleta do agente em ações objetivas.</p>
+    </div>
+    <a class="btn btn-light btn-lg" href="{% url 'central_seguranca_endpoints' %}">
+      <i class="fa-solid fa-arrow-left me-1"></i>Central de segurança
+    </a>
+  </div>
+</section>
+
+<div class="row g-4 mb-4">
+  <div class="col-xl-5">
+    <section class="card app-card h-100" aria-labelledby="criteria-title">
+      <div class="card-body p-4">
+        <div class="section-kicker">Critérios gerais</div>
+        <h2 class="h5 mb-3" id="criteria-title">Quando o sistema deve alertar</h2>
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="save_configuration">
+          {% include "includes/form.html" with form=configuration_form %}
+          <button class="btn btn-primary" type="submit"><i class="fa-solid fa-floppy-disk me-1"></i>Salvar critérios</button>
+        </form>
+      </div>
+    </section>
+  </div>
+  <div class="col-xl-7">
+    <section class="card app-card h-100" aria-labelledby="policy-form-title">
+      <div class="card-body p-4">
+        <div class="d-flex justify-content-between align-items-start gap-3 mb-3">
+          <div>
+            <div class="section-kicker">Catálogo de software</div>
+            <h2 class="h5 mb-0" id="policy-form-title">{% if editing_policy %}Editar política{% else %}Nova política{% endif %}</h2>
+          </div>
+          {% if editing_policy %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'politicas_seguranca_endpoints' %}"><i class="fa-solid fa-xmark me-1"></i>Cancelar edição</a>{% endif %}
+        </div>
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="save_policy">
+          {% if editing_policy %}<input type="hidden" name="policy_id" value="{{ editing_policy.pk }}">{% endif %}
+          <div class="row g-3 endpoint-policy-form">
+            {% for field in policy_form %}
+              <div class="{% if field.name == 'acao_recomendada' %}col-12{% else %}col-md-6{% endif %}">
+                <div class="form-field-shell">
+                  {% if field.field.widget.input_type == 'checkbox' %}
+                    <div class="form-check mt-4">{{ field }}<label class="form-check-label" for="{{ field.id_for_label }}">{{ field.label }}</label></div>
+                  {% else %}
+                    <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}
+                  {% endif %}
+                  {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+                  {% for error in field.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+          {% if policy_form.non_field_errors %}<div class="alert alert-warning mt-3">{{ policy_form.non_field_errors }}</div>{% endif %}
+          <button class="btn btn-primary mt-3" type="submit"><i class="fa-solid fa-floppy-disk me-1"></i>Salvar política</button>
+        </form>
+      </div>
+    </section>
+  </div>
+</div>
+
+<section class="card app-card" aria-labelledby="policies-title">
+  <div class="card-body px-4 pt-4 pb-3">
+    <div class="section-kicker">Regras aplicadas</div>
+    <h2 class="h5 mb-0" id="policies-title">Políticas cadastradas</h2>
+  </div>
+  <div class="table-responsive">
+    <table class="table align-middle mb-0">
+      <thead><tr><th>Política</th><th>Classificação</th><th>Correspondência</th><th>Versão mínima</th><th>Severidade</th><th>Estado</th><th></th></tr></thead>
+      <tbody>
+        {% for policy in policies %}
+          <tr>
+            <td><strong>{{ policy.titulo }}</strong>{% if policy.acao_recomendada %}<small class="d-block text-muted">{{ policy.acao_recomendada|truncatechars:100 }}</small>{% endif %}</td>
+            <td>{{ policy.get_classificacao_display }}</td>
+            <td><small class="d-block text-muted">{{ policy.get_campo_display }} {{ policy.get_modo_display|lower }}</small><strong>{{ policy.valor }}</strong></td>
+            <td>{{ policy.versao_minima|default:"-" }}</td>
+            <td><span class="health-status health-status-{{ policy.severidade }}"><span></span>{{ policy.get_severidade_display }}</span></td>
+            <td>{% if policy.ativa %}<span class="badge text-bg-success-subtle text-success-emphasis">Ativa</span>{% else %}<span class="badge text-bg-secondary-subtle text-secondary-emphasis">Inativa</span>{% endif %}</td>
+            <td>
+              <div class="d-flex gap-2 justify-content-end">
+                <a class="btn btn-sm btn-outline-primary" href="?editar={{ policy.pk }}" title="Editar política" aria-label="Editar {{ policy.titulo }}"><i class="fa-solid fa-pen"></i></a>
+                <form method="post" action="{% url 'alternar_politica_software' policy.pk %}">
+                  {% csrf_token %}
+                  <button class="btn btn-sm btn-outline-secondary" type="submit" title="{% if policy.ativa %}Desativar{% else %}Ativar{% endif %} política" aria-label="{% if policy.ativa %}Desativar{% else %}Ativar{% endif %} {{ policy.titulo }}"><i class="fa-solid {% if policy.ativa %}fa-pause{% else %}fa-play{% endif %}"></i></button>
+                </form>
+              </div>
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="7" class="text-center py-5 text-muted">Nenhuma política de software cadastrada. Os softwares aparecerão como “Sem classificação”, sem gerar alerta.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

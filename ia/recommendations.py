@@ -139,7 +139,7 @@ def _recommendacao_equipamento(equipamento, now, stale_limit):
             source_key='monitoramento',
             title=f'Verificar {equipamento.id_patrimonio}',
             reason=reason,
-            action='Abrir monitoramento',
+            action='Abrir diagnostico',
             url=reverse('detalhe_equipamento', kwargs={'id_patrimonio': equipamento.id_patrimonio}),
             horizon='imediato',
             severity='critical',

@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}Central de licenças | {{ app_name }}{% endblock %}
+{% block content %}
+<section class="hero-surface license-hero mb-4">
+  <div class="d-flex justify-content-between align-items-start gap-4 flex-wrap">
+    <div>
+      <div class="hero-kicker"><i class="fa-solid fa-file-contract"></i> Software Asset Management</div>
+      <h1 class="hero-title mb-2">Central de licenças</h1>
+      <p class="hero-text mb-0">Direitos adquiridos comparados ao inventário real dos endpoints.</p>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      <a class="btn btn-outline-light btn-lg" href="{% url 'central_seguranca_endpoints' %}">
+        <i class="fa-solid fa-shield-halved me-1"></i>Endpoints
+      </a>
+      {% if request.user.is_admin %}
+        <a class="btn btn-light btn-lg" href="{% url 'criar_produto_licenca' %}">
+          <i class="fa-solid fa-plus me-1"></i>Novo produto
+        </a>
+      {% endif %}
+    </div>
+  </div>
+</section>
+
+<section class="license-metric-band mb-4" aria-label="Resumo das licenças">
+  <a href="{% url 'central_licencas_software' %}" class="license-metric-item">
+    <span><i class="fa-solid fa-boxes-stacked"></i></span><div><small>{{ product_scope_label }}</small><strong>{{ products }}</strong></div>
+  </a>
+  <div class="license-metric-item"><span><i class="fa-solid fa-file-circle-check"></i></span><div><small>Adquiridas válidas</small><strong>{{ owned }}</strong></div></div>
+  <div class="license-metric-item"><span><i class="fa-solid fa-laptop-file"></i></span><div><small>Em uso</small><strong>{{ used }}</strong></div></div>
+  <a href="?status=critical" class="license-metric-item license-metric-critical"><span><i class="fa-solid fa-triangle-exclamation"></i></span><div><small>Déficit total</small><strong>{{ deficit }}</strong></div></a>
+  <div class="license-metric-item"><span><i class="fa-solid fa-calendar-check"></i></span><div><small>Renovações em 60 dias</small><strong>{{ renewals }}</strong></div></div>
+  <div class="license-metric-item"><span><i class="fa-solid fa-brazilian-real-sign"></i></span><div><small>Valor vigente cadastrado</small><strong>R$ {{ investment|floatformat:2 }}</strong></div></div>
+</section>
+
+<section class="card app-card mb-4" aria-labelledby="license-products-title">
+  <div class="card-body endpoint-toolbar">
+    <div>
+      <div class="section-kicker">Posição efetiva</div>
+      <h2 class="h5 mb-0" id="license-products-title">Cobertura por produto</h2>
+      {% if inactive_products and not showing_inactive %}<a class="small" href="?status=inactive"><i class="fa-solid fa-box-archive me-1"></i>{{ inactive_products }} produto(s) inativo(s)</a>{% elif showing_inactive %}<a class="small" href="{% url 'central_licencas_software' %}"><i class="fa-solid fa-arrow-left me-1"></i>Voltar aos ativos</a>{% endif %}
+    </div>
+    <form method="get" class="endpoint-search-form">
+      {% if status_filter %}<input type="hidden" name="status" value="{{ status_filter }}">{% endif %}
+      <div class="input-group">
+        <span class="input-group-text"><i class="fa-solid fa-magnifying-glass"></i></span>
+        <input class="form-control" type="search" name="q" value="{{ query }}" placeholder="Produto, fabricante ou regra">
+        <button class="btn btn-primary" type="submit">Buscar</button>
+      </div>
+      {% if query or status_filter %}
+        <a class="btn btn-outline-secondary" href="{% url 'central_licencas_software' %}" title="Limpar filtros" aria-label="Limpar filtros"><i class="fa-solid fa-xmark"></i></a>
+      {% endif %}
+    </form>
+  </div>
+  <div class="table-responsive">
+    <table class="table align-middle mb-0 license-table">
+      <thead><tr><th>Produto</th><th>Situação</th><th>Conta de licenciamento</th><th>Utilização</th><th>Próxima renovação</th><th>Valor vigente</th><th></th></tr></thead>
+      <tbody>
+        {% for row in rows %}
+          <tr>
+            <td data-label="Produto"><a class="fw-semibold" href="{% url 'detalhe_produto_licenca' row.produto.pk %}">{{ row.produto.nome }}</a><small class="d-block text-muted">{{ row.produto.fabricante|default:"Fabricante não informado" }} · {{ row.produto.get_metrica_display }}</small></td>
+            <td data-label="Situação"><span class="health-status health-status-{{ row.status.key }}"><span></span>{{ row.status.label }}</span>{% if row.findings %}<small class="d-block text-muted mt-1">{{ row.findings|length }} pendência(s)</small>{% endif %}</td>
+            <td data-label="Conta"><strong>{{ row.adquiridas }} adquirida(s) - {{ row.consumo }} em uso = {% if row.saldo >= 0 %}{{ row.disponiveis }} disponível(is){% else %}déficit de {{ row.deficit }}{% endif %}</strong></td>
+            <td data-label="Utilização"><div class="license-progress"><div style="width: {% if row.utilizacao > 100 %}100{% else %}{{ row.utilizacao }}{% endif %}%"></div></div><small>{{ row.utilizacao }}%</small></td>
+            <td data-label="Renovação">{% if row.proximo_vencimento %}{{ row.proximo_vencimento|date:"d/m/Y" }}{% else %}<span class="text-muted">Sem vencimento</span>{% endif %}</td>
+            <td data-label="Valor">R$ {{ row.investimento|floatformat:2 }}</td>
+            <td data-label="Ação"><a class="btn btn-sm btn-outline-primary" href="{% url 'detalhe_produto_licenca' row.produto.pk %}" title="Abrir posição de {{ row.produto.nome }}" aria-label="Abrir posição de {{ row.produto.nome }}"><i class="fa-solid fa-chevron-right"></i></a></td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="7">
+            <div class="license-empty-state">
+              <i class="fa-solid fa-file-circle-plus"></i>
+              <div><strong>{% if showing_inactive %}Nenhum produto inativo{% elif products %}Nenhum produto corresponde aos filtros{% else %}Nenhum produto licenciado cadastrado{% endif %}</strong><span>{% if showing_inactive %}Produtos desativados continuarão disponíveis aqui com seu histórico.{% elif products %}Limpe os filtros para voltar à posição completa.{% else %}A análise começa quando o primeiro produto e seus direitos reais forem registrados.{% endif %}</span></div>
+              {% if request.user.is_admin and not products and not showing_inactive %}<a class="btn btn-primary" href="{% url 'criar_produto_licenca' %}"><i class="fa-solid fa-plus me-1"></i>Cadastrar produto</a>{% endif %}
+            </div>
+          </td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if page.paginator.num_pages > 1 %}
+    <div class="card-body border-top d-flex justify-content-between align-items-center gap-3 flex-wrap">
+      <span class="small text-muted">Página {{ page.number }} de {{ page.paginator.num_pages }} · {{ page.paginator.count }} resultado(s)</span>
+      <div class="btn-group">
+        {% if page.has_previous %}<a class="btn btn-sm btn-outline-primary" href="?q={{ query|urlencode }}&status={{ status_filter|urlencode }}&page={{ page.previous_page_number }}" aria-label="Página anterior"><i class="fa-solid fa-chevron-left"></i></a>{% endif %}
+        {% if page.has_next %}<a class="btn btn-sm btn-outline-primary" href="?q={{ query|urlencode }}&status={{ status_filter|urlencode }}&page={{ page.next_page_number }}" aria-label="Próxima página"><i class="fa-solid fa-chevron-right"></i></a>{% endif %}
+      </div>
+    </div>
+  {% endif %}
+</section>
+
+<section class="endpoint-priority-band" aria-labelledby="license-priority-title">
+  <div class="endpoint-priority-head"><div><div class="section-kicker">Fila de decisão</div><h2 class="h5 mb-0" id="license-priority-title">O que precisa de ação</h2></div><span>{{ active_findings|length }} prioridade(s) recente(s)</span></div>
+  <div class="endpoint-priority-list">
+    {% for finding in active_findings %}
+      <article class="endpoint-priority-item endpoint-priority-{{ finding.severidade }}">
+        <span class="endpoint-priority-marker"><i class="fa-solid {% if finding.severidade == 'critical' %}fa-circle-exclamation{% else %}fa-triangle-exclamation{% endif %}"></i></span>
+        <div><div class="endpoint-priority-title"><a href="{% url 'detalhe_produto_licenca' finding.produto.pk %}">{{ finding.produto.nome }}</a><strong>{{ finding.titulo }}</strong></div><p>{{ finding.motivo }}</p><small><b>Próxima ação:</b> {{ finding.acao_recomendada }}</small></div>
+      </article>
+    {% empty %}<div class="health-empty-state"><i class="fa-solid fa-circle-check"></i><span>Nenhuma pendência de licenciamento ativa.</span></div>{% endfor %}
+  </div>
+</section>
+{% endblock %}

@@ -117,6 +117,28 @@ def run_backup_now():
     return _run_powershell(['-Command', command], timeout=30)
 
 
+def create_verified_backup(retention_days=30):
+    """Create a backup synchronously and verify it as a restore point."""
+    if _has_active_restore():
+        raise BackupOperationError('Aguarde a restauracao em andamento terminar.')
+    script = Path(settings.BASE_DIR) / 'scripts' / 'backup.ps1'
+    if not script.is_file():
+        raise BackupOperationError(f'Script de backup nao encontrado: {script}')
+
+    known_manifests = {item.manifest_file for item in list_backup_sets(limit=None)}
+    _run_powershell(
+        ['-File', str(script), '-RetentionDays', str(retention_days)],
+        timeout=3600,
+    )
+    created = [item for item in list_backup_sets(limit=None) if item.manifest_file not in known_manifests]
+    if not created:
+        raise BackupOperationError('O backup terminou sem gerar um novo manifesto.')
+
+    backup_set = max(created, key=lambda item: item.created_at)
+    resolve_restore_point(backup_set.manifest_file)
+    return backup_set
+
+
 def _parse_task_datetime(value):
     if not value:
         return None

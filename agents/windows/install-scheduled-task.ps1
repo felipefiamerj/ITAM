@@ -8,6 +8,7 @@ param(
   [string]$SerialNumber = '',
   [string]$TaskName = 'ITAM Monitoring Agent',
   [int]$IntervalMinutes = 5,
+  [int]$InventoryIntervalHours = 12,
   [string]$InstallDir = "$env:ProgramData\ITAM\agent",
   [switch]$RunNow,
   [switch]$Force
@@ -41,9 +42,16 @@ $config = @{
   BatteryCriticalPercent = 15
   DiskWarningFreePercent = 10
   DiskCriticalFreePercent = 5
+  InventoryIntervalHours = $InventoryIntervalHours
 }
 
 $config | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $configPath -Encoding UTF8
+
+# O token fica legivel somente para SYSTEM e administradores locais.
+& icacls.exe $configPath /inheritance:r /grant:r '*S-1-5-18:F' '*S-1-5-32-544:F' | Out-Null
+if ($LASTEXITCODE -ne 0) {
+  throw "Nao foi possivel proteger as permissoes do arquivo $configPath."
+}
 
 if ($Force -and (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue)) {
   Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false

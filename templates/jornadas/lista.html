@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Jornadas do colaborador | {{ app_name }}{% endblock %}
+{% block content %}
+<section class="hero-surface mb-4" aria-labelledby="journey-page-title">
+  <div class="d-flex justify-content-between align-items-start gap-4 flex-wrap position-relative">
+    <div>
+      <div class="hero-kicker"><i class="fa-solid fa-people-arrows"></i> Jornada do colaborador</div>
+      <h1 class="hero-title mb-2" id="journey-page-title">Admissão, transferência e desligamento sob controle.</h1>
+      <p class="hero-text mb-0">Coordene pessoas, chamados, ativos, evidências e prazos em um fluxo auditável de ponta a ponta.</p>
+      <div class="hero-chip-row">
+        <span class="status-pill status-pill-dark"><i class="fa-solid fa-person-circle-plus"></i> {{ totais.admissoes }} admissões</span>
+        <span class="status-pill status-pill-dark"><i class="fa-solid fa-user-lock"></i> {{ totais.desligamentos }} desligamentos</span>
+        <span class="status-pill status-pill-dark"><i class="fa-solid fa-circle-exclamation"></i> {{ totais.bloqueadas }} bloqueadas</span>
+      </div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap justify-content-end">
+      {% if request.user.is_admin %}
+        <a class="btn btn-light" href="{% url 'criar_jornada' %}"><i class="fa-solid fa-plus me-1"></i>Nova jornada</a>
+        <a class="btn btn-outline-light" href="{% url 'lista_kits_jornada' %}"><i class="fa-solid fa-box-open me-1"></i>Kits</a>
+      {% endif %}
+      <a class="btn btn-outline-light" href="{% url 'painel_tecnico' %}"><i class="fa-solid fa-screwdriver-wrench me-1"></i>Fila operacional</a>
+    </div>
+  </div>
+</section>
+
+<section class="journey-stat-grid mb-4" aria-label="Resumo das jornadas">
+  <div class="app-stat"><div class="label">Em andamento</div><div class="value">{{ totais.ativas }}</div></div>
+  <div class="app-stat"><div class="label">Bloqueadas</div><div class="value {% if totais.bloqueadas %}text-danger{% endif %}">{{ totais.bloqueadas }}</div></div>
+  <div class="app-stat"><div class="label">Concluídas</div><div class="value text-success">{{ totais.concluidas }}</div></div>
+  <div class="app-stat journey-chart-stat">
+    <div class="label">Distribuição histórica</div>
+    {% if totais.historico %}<div class="journey-mini-chart"><canvas id="journey-type-chart" aria-label="Jornadas por tipo" role="img"></canvas></div>{% else %}<div class="journey-chart-empty">Aguardando a primeira jornada</div>{% endif %}
+  </div>
+</section>
+
+<section class="compliance-toolbar mb-3" aria-label="Filtros das jornadas">
+  <form method="get" class="row g-2 align-items-end w-100">
+    <div class="col-xl-4 col-lg-6">
+      <label class="form-label" for="journey-search">Buscar</label>
+      <div class="input-group">
+        <span class="input-group-text"><i class="fa-solid fa-magnifying-glass"></i></span>
+        <input class="form-control" id="journey-search" type="search" name="q" value="{{ q }}" placeholder="Nome, matrícula, motivo ou chamado">
+      </div>
+    </div>
+    <div class="col-xl-2 col-md-4">
+      <label class="form-label" for="journey-type">Tipo</label>
+      <select class="form-select" id="journey-type" name="tipo">
+        <option value="">Todos</option>
+        {% for value, label in tipo_choices %}<option value="{{ value }}" {% if tipo == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-xl-2 col-md-4">
+      <label class="form-label" for="journey-status">Status</label>
+      <select class="form-select" id="journey-status" name="status">
+        <option value="">Todos</option>
+        {% for value, label in status_choices %}<option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-xl-2 col-md-4">
+      <label class="form-label" for="journey-owner">Responsável</label>
+      <select class="form-select" id="journey-owner" name="responsavel">
+        <option value="">Todos</option>
+        <option value="meus" {% if responsavel == 'meus' %}selected{% endif %}>Minhas jornadas</option>
+      </select>
+    </div>
+    <div class="col-xl-2"><button class="btn btn-primary w-100" type="submit"><i class="fa-solid fa-filter me-1"></i>Filtrar</button></div>
+  </form>
+</section>
+
+<section class="lifecycle-panel" aria-labelledby="journey-list-title">
+  <div class="lifecycle-panel-head">
+    <div><div class="section-kicker">Operação</div><h2 class="h5 mb-0" id="journey-list-title">Jornadas registradas</h2></div>
+    <span class="badge badge-soft">{{ page_obj.paginator.count }} registro{{ page_obj.paginator.count|pluralize }}</span>
+  </div>
+  <div class="table-responsive">
+    <table class="table align-middle mb-0 journey-table">
+      <thead><tr><th>Colaborador</th><th>Jornada</th><th>Data efetiva</th><th>Responsável</th><th>Progresso</th><th></th></tr></thead>
+      <tbody>
+        {% for jornada in page_obj %}
+          <tr>
+            <td><strong>{{ jornada.colaborador.nome_completo }}</strong><div class="small text-muted">{{ jornada.colaborador.matricula }} · {{ jornada.colaborador.setor|default:"Sem setor" }}</div></td>
+            <td><span class="journey-type journey-type-{{ jornada.tipo }}">{{ jornada.tipo_label }}</span><div class="small mt-1"><span class="journey-status journey-status-{{ jornada.status }}">{{ jornada.status_label }}</span></div></td>
+            <td><strong>{{ jornada.data_efetiva|date:"d/m/Y" }}</strong>{% if jornada.atrasada %}<div class="small text-danger">Prazo vencido</div>{% endif %}</td>
+            <td>{{ jornada.responsavel.nome_completo|default:"Não definido" }}<div class="small text-muted">{{ jornada.gestor.nome_completo|default:"Sem gestor" }}</div></td>
+            <td class="journey-progress-cell"><div class="d-flex justify-content-between small mb-1"><span>{{ jornada.tarefas_concluidas }}/{{ jornada.total_tarefas }}</span><strong>{{ jornada.progresso }}%</strong></div><div class="progress journey-progress"><div class="progress-bar" style="width: {{ jornada.progresso }}%"></div></div></td>
+            <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="{% url 'detalhe_jornada' jornada.pk %}"><i class="fa-solid fa-arrow-right me-1"></i>Abrir</a></td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="6" class="text-center py-5"><div class="health-empty-state"><i class="fa-solid fa-people-arrows"></i><strong>Nenhuma jornada neste filtro</strong><span>Crie a primeira jornada usando dados reais da operação.</span></div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include "includes/pagination.html" with page_obj=page_obj query_string=query_string %}
+</section>
+{% endblock %}
+{% block extra_scripts %}
+<script src="{% static 'vendor/chart.js/4.4.3/chart.umd.min.js' %}" integrity="sha384-JUh163oCRItcbPme8pYnROHQMC6fNKTBWtRG3I3I0erJkzNgL7uxKlNwcrcFKeqF"></script>
+{{ chart_data|json_script:"journey-chart-data" }}
+<script>
+  (() => {
+    const canvas = document.getElementById('journey-type-chart');
+    const payload = document.getElementById('journey-chart-data');
+    if (!canvas || !payload || typeof Chart === 'undefined') return;
+    const data = JSON.parse(payload.textContent);
+    new Chart(canvas, {
+      type: 'bar',
+      data: { labels: data.labels, datasets: [{ data: data.values, backgroundColor: ['#198754', '#0d6efd', '#dc3545'], borderRadius: 4, maxBarThickness: 28 }] },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { display: false }, y: { display: false, beginAtZero: true } } }
+    });
+  })();
+</script>
+{% endblock %}

@@ -8,13 +8,18 @@
       <h1 class="hero-title mb-2">Ciclo de vida dos equipamentos</h1>
       <p class="hero-text mb-0">Aquisição, garantia, manutenção e substituição em uma única visão operacional.</p>
     </div>
-    <form method="post">
-      {% csrf_token %}
-      <input type="hidden" name="action" value="refresh_alerts">
-      <button class="btn btn-light btn-lg" type="submit">
-        <i class="fa-solid fa-rotate me-1"></i>Atualizar alertas
-      </button>
-    </form>
+    <div class="d-flex gap-2 flex-wrap">
+      <a class="btn btn-outline-light btn-lg" href="{% url 'central_conformidade' %}">
+        <i class="fa-solid fa-shield-halved me-1"></i>Conformidade
+      </a>
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="refresh_alerts">
+        <button class="btn btn-light btn-lg" type="submit">
+          <i class="fa-solid fa-rotate me-1"></i>Atualizar alertas
+        </button>
+      </form>
+    </div>
   </div>
 </section>
 

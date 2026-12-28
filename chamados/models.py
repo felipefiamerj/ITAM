@@ -22,6 +22,7 @@ class StatusChamado(models.TextChoices):
     EM_ATENDIMENTO = 'em_atendimento', 'Em atendimento'
     AGUARDANDO_ATENDIMENTO = 'aguardando_atendimento', 'Aguardando atendimento'
     ENCERRADO = 'encerrado', 'Encerrado'
+    CANCELADO = 'cancelado', 'Cancelado'
 
 
 STATUS_CHAMADO_EM_FLUXO = {
@@ -200,6 +201,15 @@ class Chamado(models.Model):
     aprovado_em = models.DateTimeField(null=True, blank=True)
     solucao = models.TextField(blank=True)
     data_fechamento = models.DateTimeField(null=True, blank=True)
+    cancelado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='chamados_cancelados',
+    )
+    cancelado_em = models.DateTimeField(null=True, blank=True)
+    motivo_cancelamento = models.TextField(blank=True)
     sla_nivel = models.CharField(max_length=20, choices=SLANivel.choices, default=SLANivel.NORMAL, db_index=True)
     sla_alertado_em = models.DateTimeField(null=True, blank=True)
     sla_escalado_em = models.DateTimeField(null=True, blank=True)
@@ -213,7 +223,7 @@ class Chamado(models.Model):
         return f'#{self.pk or "novo"} - {self.titulo}'
 
     def save(self, *args, **kwargs):
-        if self.status == StatusChamado.ENCERRADO:
+        if self.status in {StatusChamado.ENCERRADO, StatusChamado.CANCELADO}:
             self.fluxo_etapa = EtapaFluxoChamado.ENCERRADO
             if not self.data_fechamento:
                 self.data_fechamento = timezone.now()
@@ -244,6 +254,8 @@ class Chamado(models.Model):
 
     @property
     def sla_estado_atual(self):
+        if self.status == StatusChamado.CANCELADO:
+            return 'cancelado'
         if self.status == StatusChamado.ENCERRADO:
             return 'encerrado'
 
@@ -258,6 +270,7 @@ class Chamado(models.Model):
     def sla_status_label(self):
         mapa = {
             'encerrado': 'Encerrado',
+            'cancelado': 'Cancelado',
             SLANivel.NORMAL: 'Dentro do prazo',
             SLANivel.ALERTA: 'Em alerta',
             SLANivel.ESCALADO: 'Escalonado',
@@ -268,6 +281,7 @@ class Chamado(models.Model):
     def sla_status_tone(self):
         mapa = {
             'encerrado': 'success',
+            'cancelado': 'secondary',
             SLANivel.NORMAL: 'success',
             SLANivel.ALERTA: 'warning',
             SLANivel.ESCALADO: 'danger',
@@ -276,6 +290,8 @@ class Chamado(models.Model):
 
     @property
     def sla_restante_label(self):
+        if self.status == StatusChamado.CANCELADO:
+            return 'Chamado cancelado'
         if self.status == StatusChamado.ENCERRADO:
             return 'Chamado encerrado'
 
@@ -333,6 +349,16 @@ class Chamado(models.Model):
         self.status = StatusChamado.ENCERRADO
         self.fluxo_etapa = EtapaFluxoChamado.ENCERRADO
         self.data_fechamento = timezone.now()
+        return self
+
+    def cancelar(self, *, usuario=None, motivo=''):
+        agora = timezone.now()
+        self.status = StatusChamado.CANCELADO
+        self.fluxo_etapa = EtapaFluxoChamado.ENCERRADO
+        self.data_fechamento = agora
+        self.cancelado_em = agora
+        self.cancelado_por = usuario
+        self.motivo_cancelamento = motivo
         return self
 
     def marcar_fluxo(self, etapa, *, aprovado_por=None, aprovado_em=None):
@@ -581,6 +607,166 @@ class ChamadoItemSolicitado(models.Model):
         if self.tipo_equipamento == TipoEquipamento.OUTRO:
             return self.tipo_outro or 'Outro'
         return self.get_tipo_equipamento_display()
+
+    @property
+    def icone_visual(self):
+        icons = {
+            'accesspoint': 'fa-wifi',
+            'adaptador': 'fa-plug',
+            'biometria': 'fa-fingerprint',
+            'cabo': 'fa-grip-lines',
+            'cadeado_trava': 'fa-lock',
+            'caixa_som': 'fa-volume-high',
+            'camera_seguranca': 'fa-video',
+            'carregador': 'fa-charging-station',
+            'celular': 'fa-mobile-screen-button',
+            'certificado_digital': 'fa-certificate',
+            'chip_linha_movel': 'fa-sim-card',
+            'cofre_senha': 'fa-vault',
+            'coletor_dados': 'fa-barcode',
+            'conta_privilegiada': 'fa-user-shield',
+            'controle_acesso': 'fa-id-card',
+            'controle_apresentador': 'fa-person-chalkboard',
+            'desktop_avancado': 'fa-computer',
+            'desktop_padrao': 'fa-computer',
+            'desktop_plus': 'fa-computer',
+            'dockstation': 'fa-diagram-project',
+            'estabilizador': 'fa-bolt',
+            'fibra_optica': 'fa-network-wired',
+            'firewall': 'fa-shield-halved',
+            'fone': 'fa-headphones',
+            'fonte': 'fa-plug-circle-bolt',
+            'hd_externo': 'fa-hard-drive',
+            'headset': 'fa-headset',
+            'hub_usb': 'fa-diagram-project',
+            'impressora': 'fa-print',
+            'impressora_termica': 'fa-receipt',
+            'ipad_tablet': 'fa-tablet-screen-button',
+            'leitor_codigo_barras': 'fa-barcode',
+            'leitor_rfid': 'fa-tower-broadcast',
+            'macbook': 'fa-laptop',
+            'maquina_virtual': 'fa-cube',
+            'microfone': 'fa-microphone',
+            'modem_4g': 'fa-signal',
+            'mochila': 'fa-briefcase',
+            'monitor': 'fa-display',
+            'mouse': 'fa-computer-mouse',
+            'nobreak': 'fa-car-battery',
+            'notebook_avancado': 'fa-laptop',
+            'notebook_padrao': 'fa-laptop',
+            'nvr_dvr': 'fa-server',
+            'patch_panel': 'fa-ethernet',
+            'pendrive': 'fa-hard-drive',
+            'plotter': 'fa-scroll',
+            'projetor': 'fa-video',
+            'qsfp': 'fa-plug',
+            'ramal_telefone_ip': 'fa-phone-volume',
+            'relogio_ponto': 'fa-clock',
+            'roteador': 'fa-route',
+            'roteador_wifi': 'fa-wifi',
+            'scanner': 'fa-qrcode',
+            'servidor_fisico': 'fa-server',
+            'servidor_virtual': 'fa-cloud',
+            'sfp': 'fa-plug',
+            'smartcard': 'fa-id-card-clip',
+            'storage_nas': 'fa-database',
+            'switch': 'fa-network-wired',
+            'tablet_android': 'fa-tablet-screen-button',
+            'teclado': 'fa-keyboard',
+            'token_fisico': 'fa-key',
+            'tv_corporativa': 'fa-tv',
+            'ultrabook': 'fa-laptop',
+            'webcam': 'fa-camera',
+        }
+        return icons.get(self.tipo_equipamento, 'fa-box-open')
+
+    @property
+    def tom_visual(self):
+        groups = {
+            'endpoint': {
+                'desktop_avancado',
+                'desktop_padrao',
+                'desktop_plus',
+                'macbook',
+                'notebook_avancado',
+                'notebook_padrao',
+                'ultrabook',
+            },
+            'peripheral': {
+                'adaptador',
+                'cabo',
+                'carregador',
+                'dockstation',
+                'fone',
+                'fonte',
+                'headset',
+                'hub_usb',
+                'microfone',
+                'mochila',
+                'monitor',
+                'mouse',
+                'pendrive',
+                'projetor',
+                'teclado',
+                'tv_corporativa',
+                'webcam',
+            },
+            'network': {
+                'accesspoint',
+                'fibra_optica',
+                'firewall',
+                'modem_4g',
+                'nvr_dvr',
+                'patch_panel',
+                'qsfp',
+                'roteador',
+                'roteador_wifi',
+                'sfp',
+                'storage_nas',
+                'switch',
+            },
+            'security': {
+                'biometria',
+                'cadeado_trava',
+                'camera_seguranca',
+                'certificado_digital',
+                'cofre_senha',
+                'conta_privilegiada',
+                'controle_acesso',
+                'smartcard',
+                'token_fisico',
+            },
+            'service': {
+                'caixa_som',
+                'chip_linha_movel',
+                'coletor_dados',
+                'controle_apresentador',
+                'impressora',
+                'impressora_termica',
+                'ipad_tablet',
+                'leitor_codigo_barras',
+                'leitor_rfid',
+                'plotter',
+                'ramal_telefone_ip',
+                'relogio_ponto',
+                'scanner',
+                'tablet_android',
+            },
+            'compute': {
+                'hd_externo',
+                'maquina_virtual',
+                'servidor_fisico',
+                'servidor_virtual',
+            },
+            'energy': {
+                'estabilizador',
+                'nobreak',
+            },
+        }
+        for tone, values in groups.items():
+            if self.tipo_equipamento in values:
+                return tone
+        return 'default'
 
     @property
     def foi_entregue(self):

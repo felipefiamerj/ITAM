@@ -1,6 +1,8 @@
 """Processamento de telemetria e heartbeat dos ativos."""
 
+import hmac
 from datetime import timedelta
+from hashlib import sha256
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -11,6 +13,7 @@ from django.utils import timezone
 from ia.monitoring import calcular_score
 from notifications.services import notificar_time_operacional
 
+from .endpoint_inventory import sanitizar_telemetria_endpoint, sincronizar_inventario_endpoint
 from .inventory import sync_inventory_divergences
 from .models import AgenteMonitoramento, Equipamento, StatusMonitoramento, TelemetriaEvento
 
@@ -30,6 +33,53 @@ def _limite_alerta_minutos():
 
 def _limite_stale_minutos():
     return getattr(settings, 'ITAM_HEARTBEAT_STALE_MINUTES', 10)
+
+
+def _janela_assinatura_segundos():
+    return max(60, int(getattr(settings, 'ITAM_AGENT_SIGNATURE_WINDOW_SECONDS', 300)))
+
+
+def _autenticar_agente(token, raw_body, signature='', request_timestamp=''):
+    if not token:
+        raise ValidationError('Informe o token do agente.')
+
+    agente = (
+        AgenteMonitoramento.objects.select_for_update()
+        .filter(token_hash=AgenteMonitoramento.digest_token(token), ativo=True)
+        .first()
+    )
+    if not agente:
+        raise PermissionDenied('Agente de monitoramento invalido ou inativo.')
+
+    signature = str(signature or '').strip()
+    request_timestamp = str(request_timestamp or '').strip()
+    assinatura_informada = bool(signature or request_timestamp)
+    if assinatura_informada and not (signature and request_timestamp):
+        raise PermissionDenied('Assinatura do agente incompleta.')
+
+    if not assinatura_informada:
+        if agente.signature_required:
+            raise PermissionDenied('Este agente exige uma requisicao assinada. Atualize o agente Windows.')
+        return agente, None
+
+    try:
+        timestamp_value = int(request_timestamp)
+    except (TypeError, ValueError) as exc:
+        raise PermissionDenied('Timestamp da assinatura do agente invalido.') from exc
+
+    now_timestamp = int(timezone.now().timestamp())
+    if abs(now_timestamp - timestamp_value) > _janela_assinatura_segundos():
+        raise PermissionDenied('Assinatura do agente expirada. Confira o relogio do Windows.')
+    if timestamp_value <= agente.last_request_timestamp:
+        raise PermissionDenied('Requisicao repetida ou fora de ordem.')
+
+    supplied_signature = signature.removeprefix('sha256=').lower()
+    signed_content = str(timestamp_value).encode('ascii') + b'\n' + bytes(raw_body or b'')
+    expected_signature = hmac.new(token.encode('utf-8'), signed_content, sha256).hexdigest()
+    if not hmac.compare_digest(supplied_signature, expected_signature):
+        raise PermissionDenied('Assinatura do agente invalida.')
+
+    return agente, timestamp_value
 
 
 def _normalizar_evento(item):
@@ -88,7 +138,14 @@ def _mensagem_padrao(equipamento, agent_label, event_type):
     return f'{descricao} gerou alerta em {agent_label}.'
 
 
-def _resolver_equipamento(item):
+def _item_tem_identificador(item):
+    return any(
+        (item.get(campo) or '').strip()
+        for campo in ('id_patrimonio', 'patrimonio', 'asset_id', 'service_tag', 'numero_serie', 'serial', 'imei')
+    )
+
+
+def _resolver_equipamento(item, agente=None):
     for campo in ('id_patrimonio', 'patrimonio', 'asset_id'):
         valor = (item.get(campo) or '').strip()
         if not valor:
@@ -109,7 +166,19 @@ def _resolver_equipamento(item):
         equipamento = Equipamento.objects.filter(**{lookup: valor}).first()
         if equipamento:
             return equipamento
+    if agente and agente.equipamento_vinculado_id and not _item_tem_identificador(item):
+        return agente.equipamento_vinculado
     return None
+
+
+def _validar_vinculo_agente(agente, equipamento):
+    if agente.pode_reportar_equipamento(equipamento):
+        return
+    if not agente.equipamento_vinculado_id:
+        raise PermissionDenied('Agente sem patrimonio vinculado. Vincule o token a um equipamento antes de enviar telemetria.')
+    raise PermissionDenied(
+        f'Token vinculado ao patrimonio {agente.equipamento_vinculado.id_patrimonio} nao pode enviar dados para {equipamento.id_patrimonio}.'
+    )
 
 
 def _deve_notificar(equipamento, event_type, severidade):
@@ -144,15 +213,27 @@ def _notificar_evento(equipamento, agente, event_type, severidade, mensagem):
 
 
 @transaction.atomic
-def processar_pacote_telemetria(payload, remote_ip=None):
+def processar_pacote_telemetria(
+    payload,
+    remote_ip=None,
+    agent_token='',
+    raw_body=b'',
+    signature='',
+    request_timestamp='',
+):
     if not isinstance(payload, dict):
         raise ValidationError('Payload inválido.')
 
-    token = (payload.get('agent_token') or payload.get('token') or '').strip()
+    token = (agent_token or payload.get('agent_token') or payload.get('token') or '').strip()
     if not token:
         raise ValidationError('Informe agent_token.')
 
-    agente = AgenteMonitoramento.objects.select_for_update().filter(token=token, ativo=True).first()
+    agente, signed_timestamp = _autenticar_agente(
+        token,
+        raw_body,
+        signature=signature,
+        request_timestamp=request_timestamp,
+    )
     if not agente:
         raise PermissionDenied('Agente de monitoramento inválido ou inativo.')
 
@@ -161,9 +242,21 @@ def processar_pacote_telemetria(payload, remote_ip=None):
     agente.last_ip = (payload.get('ip') or remote_ip or agente.last_ip or '').strip() or None
     agente.last_seen_at = agora
     update_fields = ['host_name', 'last_ip', 'last_seen_at', 'updated_at']
-    if isinstance(payload.get('metadata'), dict):
-        agente.metadata = payload['metadata']
+    metadata = payload.get('metadata') if isinstance(payload.get('metadata'), dict) else {}
+    if metadata:
+        agente.metadata = metadata
         update_fields.append('metadata')
+    versao_agente = (metadata.get('agent_version') or payload.get('agent_version') or '').strip()
+    if versao_agente and versao_agente != agente.versao_agente:
+        agente.versao_agente = versao_agente
+        update_fields.append('versao_agente')
+    if signed_timestamp is not None:
+        agente.last_request_timestamp = signed_timestamp
+        agente.last_signed_at = agora
+        update_fields.extend(['last_request_timestamp', 'last_signed_at'])
+        if not agente.signature_required:
+            agente.signature_required = True
+            update_fields.append('signature_required')
     agente.save(update_fields=update_fields)
 
     devices = payload.get('devices')
@@ -176,17 +269,26 @@ def processar_pacote_telemetria(payload, remote_ip=None):
     erros = []
     alertas = 0
     divergencias = 0
+    inventarios_endpoint = 0
 
     for item in devices:
         if not isinstance(item, dict):
             erros.append('Item de telemetria inválido.')
             continue
 
-        equipamento = _resolver_equipamento(item)
+        equipamento = _resolver_equipamento(item, agente=agente)
         if equipamento is None:
             identificador = item.get('id_patrimonio') or item.get('service_tag') or item.get('numero_serie') or item.get('serial') or item.get('imei')
             erros.append(f'Equipamento não encontrado para {identificador or "registro sem identificador"}.')
             continue
+        _validar_vinculo_agente(agente, equipamento)
+
+        endpoint_inventory = item.get('endpoint_inventory')
+        if isinstance(endpoint_inventory, dict):
+            sincronizar_inventario_endpoint(equipamento, endpoint_inventory)
+            inventarios_endpoint += 1
+
+        telemetry_item = sanitizar_telemetria_endpoint(item)
 
         event_type = _normalizar_evento(item)
         battery_level = _para_inteiro(item.get('battery_level', item.get('battery')))
@@ -201,7 +303,7 @@ def processar_pacote_telemetria(payload, remote_ip=None):
         equipamento.monitoramento_status = estado
         equipamento.last_seen_at = agora
         equipamento.last_telemetria_agente = agente
-        equipamento.last_telemetria_payload = item
+        equipamento.last_telemetria_payload = telemetry_item
         equipamento.score_saude = calcular_score(equipamento)
         equipamento.save(
             update_fields=[
@@ -226,7 +328,7 @@ def processar_pacote_telemetria(payload, remote_ip=None):
             tipo=event_type,
             severidade=severidade,
             mensagem=mensagem,
-            payload=item,
+            payload=telemetry_item,
         )
 
         processados += 1
@@ -237,7 +339,12 @@ def processar_pacote_telemetria(payload, remote_ip=None):
         'erros': erros,
         'alertas': alertas,
         'divergencias': divergencias,
+        'inventarios_endpoint': inventarios_endpoint,
         'stale_minutes': _limite_stale_minutos(),
+        'agent_version': agente.versao_agente,
+        'expected_agent_version': agente.versao_esperada,
+        'update_pending': agente.atualizacao_pendente,
+        'signed_request': signed_timestamp is not None,
     }
 
 

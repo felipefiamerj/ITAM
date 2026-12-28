@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} | {{ app_name }}{% endblock %}
+{% block content %}
+<section class="hero-surface mb-4">
+  <div class="d-flex justify-content-between align-items-start gap-4 flex-wrap">
+    <div>
+      <div class="hero-kicker"><i class="fa-solid fa-clipboard-check"></i> Conferência física</div>
+      <h1 class="hero-title mb-2">{{ title }}</h1>
+      <p class="hero-text mb-0">Defina o escopo esperado. Se deixar site, setor e sala vazios, a campanha considera todos os ativos cadastrados.</p>
+    </div>
+    <a class="btn btn-light btn-lg" href="{% url 'campanhas_inventario_fisico' %}">
+      <i class="fa-solid fa-arrow-left me-1"></i>Voltar
+    </a>
+  </div>
+</section>
+
+<div class="card app-card">
+  <div class="card-body p-4">
+    <form method="post" class="row g-3">
+      {% csrf_token %}
+      <div class="col-12">
+        {{ form.titulo.label_tag }}
+        {{ form.titulo }}
+        {% for error in form.titulo.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+      </div>
+      <div class="col-md-4">
+        {{ form.site.label_tag }}
+        {{ form.site }}
+        <div class="form-text">{{ form.site.help_text }}</div>
+        {% for error in form.site.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+      </div>
+      <div class="col-md-4">
+        {{ form.setor.label_tag }}
+        {{ form.setor }}
+        <div class="form-text">{{ form.setor.help_text }}</div>
+        {% for error in form.setor.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+      </div>
+      <div class="col-md-4">
+        {{ form.andar_sala.label_tag }}
+        {{ form.andar_sala }}
+        <div class="form-text">{{ form.andar_sala.help_text }}</div>
+        {% for error in form.andar_sala.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+      </div>
+      <div class="col-12">
+        {{ form.descricao.label_tag }}
+        {{ form.descricao }}
+        {% for error in form.descricao.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+      </div>
+      <div class="col-12 d-flex gap-2 flex-wrap">
+        <button class="btn btn-primary" type="submit">
+          <i class="fa-solid fa-check me-1"></i>Criar campanha
+        </button>
+        <a class="btn btn-outline-secondary" href="{% url 'campanhas_inventario_fisico' %}">Cancelar</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

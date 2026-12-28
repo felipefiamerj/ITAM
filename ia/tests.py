@@ -13,7 +13,7 @@ from equipamentos.models import Equipamento, StatusEquipamento, TipoEquipamento
 from .predictions import build_predictive_insights
 
 
-class CopilotoOperacionalTests(TestCase):
+class PrioridadesOperacionaisTests(TestCase):
     def setUp(self):
         self.media_dir = tempfile.mkdtemp()
         self.media_override = override_settings(MEDIA_ROOT=self.media_dir)
@@ -104,7 +104,7 @@ class CopilotoOperacionalTests(TestCase):
         response = self.client.get(reverse('ia'))
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'Copiloto de IA')
+        self.assertContains(response, 'Prioridades operacionais')
         self.assertContains(response, 'Recomendações por frente')
         self.assertContains(response, 'Ações priorizadas')
 
@@ -168,10 +168,9 @@ class CopilotoOperacionalTests(TestCase):
 
         self.assertRedirects(response, reverse('chamados'))
 
-    def test_monitoramento_permanece_disponivel_em_subrota(self):
+    def test_monitoramento_redireciona_para_saude_dos_ativos(self):
         self.client.force_login(self.admin)
 
         response = self.client.get(reverse('ia_monitoramento'))
 
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'Monitoramento preditivo')
+        self.assertRedirects(response, reverse('asset_health'), fetch_redirect_response=False)

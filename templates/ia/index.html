@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 {% load static %}
-{% block title %}Copiloto de IA | {{ app_name }}{% endblock %}
+{% block title %}Prioridades operacionais | {{ app_name }}{% endblock %}
 {% block content %}
 <section class="hero-surface mb-4 ia-copilot-hero">
   <div class="ia-copilot-hero-grid">
     <div class="ia-copilot-hero-copy">
-      <div class="hero-kicker"><i class="fa-solid fa-wand-magic-sparkles"></i> Copiloto de IA</div>
+      <div class="hero-kicker"><i class="fa-solid fa-list-check"></i> Prioridades operacionais</div>
       <h1 class="hero-title mb-2">Transforme sinais soltos em próximas ações claras.</h1>
       <p class="hero-text mb-0">
         O motor de recomendação cruza chamados, telemetria e saúde dos ativos para mostrar o que exige reação,
@@ -20,8 +20,8 @@
         <a href="?recalcular=1" class="btn btn-light btn-lg">
           <i class="fa-solid fa-rotate me-1"></i>Recalcular score
         </a>
-        <a href="{% url 'ia_monitoramento' %}" class="btn btn-outline-light btn-lg">
-          <i class="fa-solid fa-wave-square me-1"></i>Ver monitoramento
+        <a href="{% url 'asset_health' %}" class="btn btn-outline-light btn-lg">
+          <i class="fa-solid fa-heart-pulse me-1"></i>Saude dos ativos
         </a>
       </div>
     </div>
@@ -176,7 +176,7 @@
 <section class="mb-4">
   <div class="d-flex justify-content-between align-items-end gap-2 flex-wrap mb-3">
     <div>
-      <div class="section-kicker">Radar IA</div>
+      <div class="section-kicker">Radar operacional</div>
       <h2 class="h5 mb-0">O que mais pesa na operação</h2>
     </div>
     <span class="badge badge-soft">{{ recomendacoes_total }} recomendações geradas</span>
@@ -208,7 +208,7 @@
             <div>
               <div class="section-kicker">Horizonte</div>
               <h3 class="h6 mb-1">Quando agir</h3>
-              <p class="small text-muted mb-0">A IA separa o que é imediato, o que cabe no turno e o que pode ser planejado.</p>
+              <p class="small text-muted mb-0">As regras separam o que e imediato, o que cabe no turno e o que pode ser planejado.</p>
             </div>
           </div>
           <div class="dashboard-chart-wrap ia-copilot-chart-wrap ia-copilot-chart-compact" id="ia-copilot-horizon-chart-wrap">

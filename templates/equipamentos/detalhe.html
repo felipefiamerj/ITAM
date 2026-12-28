@@ -12,11 +12,143 @@
         <span class="status-pill status-pill-dark">Saúde {{ equipamento.score_saude|floatformat:0 }}</span>
       </div>
     </div>
-    {% if pode_gerenciar %}
-      <a class="btn btn-light btn-lg" href="{% url 'editar_equipamento' equipamento.id_patrimonio %}">
-        <i class="fa-solid fa-pen-to-square me-1"></i>Editar
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+      <a class="btn btn-outline-light btn-lg" href="{% url 'passaporte_equipamento' equipamento.id_patrimonio %}">
+        <i class="fa-solid fa-passport me-1"></i>Passaporte digital
       </a>
+      {% if pode_gerenciar %}
+        <a class="btn btn-light btn-lg" href="{% url 'editar_equipamento' equipamento.id_patrimonio %}">
+          <i class="fa-solid fa-pen-to-square me-1"></i>Editar
+        </a>
+      {% endif %}
+    </div>
+  </div>
+</section>
+
+<section class="asset-map-shell mb-4" aria-labelledby="asset-map-title">
+  <div class="asset-map-main">
+    <div class="asset-map-center">
+      <div class="asset-map-center-icon"><i class="fa-solid {{ asset_map.center_icon }}"></i></div>
+      <div>
+        <div class="section-kicker">Mapa do ativo</div>
+        <h2 id="asset-map-title">{{ equipamento.id_patrimonio }}</h2>
+        <p>{{ equipamento.tipo_display }} · {{ equipamento.marca|default:"Sem marca" }} {{ equipamento.modelo|default:"" }}</p>
+      </div>
+      <div class="asset-map-risk-strip">
+        {% if asset_map.has_risks %}
+          {% for risk in asset_map.risks %}
+            <span class="health-status health-status-{{ risk.tone }}"><span></span>{{ risk.label }}</span>
+          {% endfor %}
+        {% else %}
+          <span class="health-status health-status-healthy"><span></span>Sem riscos principais</span>
+        {% endif %}
+      </div>
+    </div>
+    <div class="asset-map-nodes">
+      {% for node in asset_map.nodes %}
+        <article class="asset-map-node asset-map-node-{{ node.tone }}">
+          <i class="fa-solid {{ node.icon }}"></i>
+          <div>
+            <span>{{ node.title }}</span>
+            <strong>{{ node.value }}</strong>
+            <small>{{ node.caption }}</small>
+          </div>
+        </article>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="asset-map-side">
+    <div class="asset-map-side-head">
+      <div>
+        <div class="section-kicker">CMDB</div>
+        <h3>Vinculos reais</h3>
+      </div>
+      <span class="badge badge-soft">{{ asset_map.relationships|length }}</span>
+    </div>
+    <div class="asset-map-kit-list">
+      {% for item in asset_map.relationships %}
+        <a class="asset-map-kit-item" href="{% url 'detalhe_equipamento' item.asset.id_patrimonio %}">
+          <i class="fa-solid {{ item.icon }}"></i>
+          <span>
+            <strong>{{ item.asset.id_patrimonio }}</strong>
+            <small>{{ item.label }} · {{ item.asset.tipo_display }}</small>
+          </span>
+          {% if item.is_endpoint %}<em>endpoint</em>{% endif %}
+        </a>
+        {% if pode_gerenciar %}
+          <form method="post" action="{% url 'encerrar_relacionamento_equipamento' equipamento.id_patrimonio item.relationship.pk %}" class="asset-map-remove-form">
+            {% csrf_token %}
+            <input type="hidden" name="motivo" value="Encerrado pelo mapa do ativo.">
+            <button class="btn btn-sm btn-outline-secondary w-100" type="submit">
+              <i class="fa-solid fa-link-slash me-1"></i>Encerrar vinculo
+            </button>
+          </form>
+        {% endif %}
+      {% empty %}
+        <div class="asset-map-empty">Nenhum vinculo real cadastrado neste ativo.</div>
+      {% endfor %}
+    </div>
+    {% if pode_gerenciar %}
+      <form method="post" action="{% url 'adicionar_relacionamento_equipamento' equipamento.id_patrimonio %}" class="asset-map-form">
+        {% csrf_token %}
+        <div class="row g-2">
+          <div class="col-12">{{ relacionamento_form.tipo.label_tag }}{{ relacionamento_form.tipo }}</div>
+          <div class="col-12">{{ relacionamento_form.destino_patrimonio.label_tag }}{{ relacionamento_form.destino_patrimonio }}</div>
+          <div class="col-12">{{ relacionamento_form.observacao.label_tag }}{{ relacionamento_form.observacao }}</div>
+          <div class="col-12">
+            <button class="btn btn-primary w-100" type="submit">
+              <i class="fa-solid fa-diagram-project me-1"></i>Adicionar vinculo
+            </button>
+          </div>
+        </div>
+      </form>
     {% endif %}
+  </div>
+
+  <div class="asset-map-side asset-map-side-tickets">
+    <div class="asset-map-side-head">
+      <div>
+        <div class="section-kicker">Historico conectado</div>
+        <h3>Chamados recentes</h3>
+      </div>
+      <span class="badge badge-soft">{{ asset_map.chamados_recentes|length }}</span>
+    </div>
+    <div class="asset-map-ticket-list">
+      {% for chamado in asset_map.chamados_recentes %}
+        <a class="asset-map-ticket-item" href="{% url 'detalhe_chamado' chamado.pk %}">
+          <span>#{{ chamado.pk }}</span>
+          <strong>{{ chamado.titulo }}</strong>
+          <small>{{ chamado.get_status_display }} · {{ chamado.created_at|date:"d/m/Y H:i" }}</small>
+        </a>
+      {% empty %}
+        <div class="asset-map-empty">Nenhum chamado ligado a este patrimonio.</div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="asset-map-suggestions mb-4" aria-labelledby="asset-map-suggestions-title">
+  <div class="asset-map-side-head">
+    <div>
+      <div class="section-kicker">Sugestoes automaticas</div>
+      <h3 id="asset-map-suggestions-title">Itens em uso no mesmo responsavel ou local</h3>
+    </div>
+    <span class="badge badge-soft">{{ asset_map.kit_items|length }}</span>
+  </div>
+  <div class="asset-map-suggestion-grid">
+    {% for item in asset_map.kit_items %}
+      <a class="asset-map-kit-item" href="{% url 'detalhe_equipamento' item.asset.id_patrimonio %}">
+        <i class="fa-solid {{ item.icon }}"></i>
+        <span>
+          <strong>{{ item.asset.id_patrimonio }}</strong>
+          <small>{{ item.asset.tipo_display }} · {{ item.asset.get_status_display }}</small>
+        </span>
+        {% if item.is_endpoint %}<em>endpoint</em>{% endif %}
+      </a>
+    {% empty %}
+      <div class="asset-map-empty">Nenhuma sugestao automatica encontrada.</div>
+    {% endfor %}
   </div>
 </section>
 
@@ -44,18 +176,18 @@
       <div class="card-body">
         <div class="section-kicker mb-2">Descrição</div>
         <p class="mb-0">{{ equipamento.descricao|linebreaksbr|default:"Sem descrição." }}</p>
-        {% if equipamento.qr_code %}
-          <hr>
-          <div class="d-flex justify-content-between align-items-start flex-wrap gap-3">
-            <div>
-              <h3 class="h6 mb-2">QR Code</h3>
-              <p class="text-muted mb-1">Ao escanear, mostra os dados principais do ativo.</p>
-              <pre class="equipment-qr-payload">{{ equipamento.qr_payload }}</pre>
-              <a class="small text-break" href="{{ equipamento.qr_public_url }}">Abrir ficha publica</a>
-            </div>
-            <img src="{{ equipamento.qr_code.url }}" alt="QR Code" class="img-fluid rounded-4 equipment-qr-code">
+        <hr>
+        <div class="d-flex justify-content-between align-items-start flex-wrap gap-3">
+          <div>
+            <h3 class="h6 mb-2">QR Code</h3>
+            <p class="text-muted mb-1">Ao escanear, mostra os dados principais do ativo.</p>
+            <pre class="equipment-qr-payload">{{ equipamento.qr_payload }}</pre>
+            <a class="small text-break" href="{{ equipamento.qr_public_url }}" target="_blank" rel="noopener">Abrir ficha pública</a>
           </div>
-        {% endif %}
+          {% if equipamento.qr_code %}
+            <img src="{{ equipamento.qr_code.url }}" alt="QR Code" class="img-fluid rounded-4 equipment-qr-code">
+          {% endif %}
+        </div>
       </div>
     </div>
   </div>
@@ -104,9 +236,14 @@
             <div class="section-kicker">Inventário automático</div>
             <h2 class="h5 mb-0" id="inventory-title">Diagnóstico do agente Windows</h2>
           </div>
-          <span class="health-status health-status-{{ diagnostico_telemetria.status }}">
-            <span aria-hidden="true"></span>{{ diagnostico_telemetria.status_label }}
-          </span>
+          <div class="d-flex gap-2 align-items-center flex-wrap justify-content-end">
+            {% if equipamento.tipo == 'notebook_padrao' or equipamento.tipo == 'notebook_avancado' or equipamento.tipo == 'ultrabook' or equipamento.tipo == 'desktop_padrao' or equipamento.tipo == 'desktop_plus' or equipamento.tipo == 'desktop_avancado' %}
+              <a class="btn btn-sm btn-outline-primary" href="{% url 'detalhe_endpoint' equipamento.id_patrimonio %}"><i class="fa-solid fa-shield-halved me-1"></i>Segurança e softwares</a>
+            {% endif %}
+            <span class="health-status health-status-{{ diagnostico_telemetria.status }}">
+              <span aria-hidden="true"></span>{{ diagnostico_telemetria.status_label }}
+            </span>
+          </div>
         </div>
 
         <div class="equipment-health-summary equipment-health-summary-{{ diagnostico_telemetria.status }}">
@@ -208,6 +345,84 @@
     </div>
   </section>
 {% endif %}
+
+{% if planos_conformidade %}
+  <section class="equipment-alert-band mb-4" aria-labelledby="asset-compliance-title">
+    <div>
+      <div class="section-kicker">Conformidade</div>
+      <h2 class="h5 mb-0" id="asset-compliance-title">Planos de ação em acompanhamento</h2>
+    </div>
+    <div class="equipment-alert-band-list">
+      {% for plano in planos_conformidade %}
+        <a class="health-status health-status-{% if plano.atrasado %}critical{% else %}warning{% endif %} text-decoration-none"
+           href="{% url 'plano_acao_conformidade' equipamento.id_patrimonio plano.origem plano.controle %}">
+          <span></span>{{ plano.titulo }} · {{ plano.get_status_display }}
+        </a>
+      {% endfor %}
+    </div>
+  </section>
+{% endif %}
+
+<section class="card app-card mb-4" id="documentos" aria-labelledby="asset-documents-title">
+  <div class="card-body px-4 pt-4 pb-3">
+    <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap">
+      <div>
+        <div class="section-kicker">Documentos</div>
+        <h2 class="h5 mb-0" id="asset-documents-title">Histórico imutável do equipamento</h2>
+      </div>
+      {% if tem_certificado_limpeza_dados %}
+        <span class="badge text-bg-success-subtle text-success-emphasis">Limpeza dos dados certificada</span>
+      {% else %}
+        <span class="badge text-bg-warning-subtle text-warning-emphasis">Sem certificado de limpeza</span>
+      {% endif %}
+    </div>
+  </div>
+  <div class="table-responsive app-scroll-area app-scroll-area-md">
+    <table class="table align-middle mb-0">
+      <thead><tr><th>Tipo</th><th>Arquivo</th><th>Hash</th><th>Enviado por</th><th>Data</th></tr></thead>
+      <tbody>
+        {% for documento in documentos %}
+          <tr>
+            <td>{{ documento.get_tipo_display }}</td>
+            <td>
+              <a href="{{ documento.arquivo.url }}" target="_blank" rel="noopener">{{ documento.nome_original }}</a>
+              {% if documento.descricao %}<div class="small text-muted">{{ documento.descricao }}</div>{% endif %}
+            </td>
+            <td><code class="small">{{ documento.hash_sha256|slice:":12" }}...</code></td>
+            <td>{{ documento.enviado_por.nome_completo|default:"-" }}</td>
+            <td>{{ documento.created_at|date:"d/m/Y H:i" }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="5" class="text-center py-4 text-muted">Nenhum documento anexado.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if pode_gerenciar %}
+    <div class="card-body border-top">
+      <form method="post" action="{% url 'adicionar_documento_equipamento' equipamento.id_patrimonio %}" enctype="multipart/form-data" class="row g-3 align-items-end">
+        {% csrf_token %}
+        <div class="col-md-3">
+          {{ documento_form.tipo.label_tag }}
+          {{ documento_form.tipo }}
+        </div>
+        <div class="col-md-4">
+          {{ documento_form.arquivo.label_tag }}
+          {{ documento_form.arquivo }}
+        </div>
+        <div class="col-md-3">
+          {{ documento_form.descricao.label_tag }}
+          {{ documento_form.descricao }}
+        </div>
+        <div class="col-md-2">
+          <button class="btn btn-outline-primary w-100" type="submit">
+            <i class="fa-solid fa-file-arrow-up me-1"></i>Anexar
+          </button>
+        </div>
+      </form>
+    </div>
+  {% endif %}
+</section>
 
 {% if pode_gerenciar %}
   <div class="card app-card mb-4">

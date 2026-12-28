@@ -46,6 +46,16 @@ def _query_param(name, description='', schema_type='string'):
     }
 
 
+def _header_param(name, description='', required=True):
+    return {
+        'name': name,
+        'in': 'header',
+        'required': required,
+        'description': description,
+        'schema': {'type': 'string'},
+    }
+
+
 def _operation(summary, tags, responses=None, parameters=None, request_body=None):
     operation = {
         'summary': summary,
@@ -147,6 +157,11 @@ def build_openapi_schema():
                 'Ingere telemetria enviada por agente de monitoramento',
                 ['Telemetria'],
                 responses={'201': _json_response('Telemetria processada.')},
+                parameters=[
+                    _header_param('X-ITAM-AGENT-TOKEN', 'Segredo emitido uma unica vez para a instalacao.'),
+                    _header_param('X-ITAM-AGENT-TIMESTAMP', 'Horario Unix usado para impedir repeticao.'),
+                    _header_param('X-ITAM-AGENT-SIGNATURE', 'HMAC-SHA256 de timestamp, quebra de linha e corpo bruto.'),
+                ],
                 request_body=json_body,
             ),
         },

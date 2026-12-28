@@ -1,0 +1,237 @@
+{% extends "base.html" %}
+{% block title %}Relatorios agendados | {{ app_name }}{% endblock %}
+{% block content %}
+<section class="hero-surface mb-4">
+  <div class="d-flex justify-content-between align-items-start gap-4 flex-wrap">
+    <div>
+      <div class="hero-kicker"><i class="fa-solid fa-calendar-check"></i> Relatorios agendados</div>
+      <h1 class="hero-title mb-2">Envios automaticos da operacao.</h1>
+      <p class="hero-text mb-0">
+        Configure resumos semanais ou mensais de estoque, SLA, garantias, substituicoes e ativos offline.
+      </p>
+      <div class="hero-chip-row">
+        <span class="status-pill status-pill-dark"><i class="fa-solid fa-list-check"></i> {{ report_stats.total }} agendamento(s)</span>
+        <span class="status-pill status-pill-dark"><i class="fa-solid fa-toggle-on"></i> {{ report_stats.ativos }} ativo(s)</span>
+        <span class="status-pill status-pill-dark"><i class="fa-solid fa-triangle-exclamation"></i> {{ report_stats.falhas_recentes }} falha(s) recentes</span>
+      </div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap justify-content-end">
+      <a class="btn btn-light btn-lg" href="{% url 'relatorios' %}">
+        <i class="fa-solid fa-chart-column me-1"></i>Relatorios
+      </a>
+      <a class="btn btn-outline-light btn-lg" href="{% url 'dashboard' %}">
+        <i class="fa-solid fa-gauge-high me-1"></i>Dashboard
+      </a>
+    </div>
+  </div>
+</section>
+
+<div class="row g-4 mb-4">
+  <div class="col-xl-4">
+    <section class="card app-card h-100" aria-labelledby="scheduled-report-form-title">
+      <div class="card-body p-4">
+        <div class="section-kicker">Configuracao</div>
+        <h2 class="h5 mb-3" id="scheduled-report-form-title">
+          {% if editing_report %}Editar agendamento{% else %}Novo agendamento{% endif %}
+        </h2>
+
+        {% if form.non_field_errors %}
+          <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+        {% endif %}
+
+        <form method="post" action="{% url 'relatorios_agendados' %}">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="{% if editing_report %}save{% else %}create{% endif %}">
+          {% if editing_report %}
+            <input type="hidden" name="relatorio_id" value="{{ editing_report.pk }}">
+          {% endif %}
+
+          <div class="mb-3">
+            {{ form.nome.label_tag }}
+            {{ form.nome }}
+            {{ form.nome.errors }}
+          </div>
+
+          <div class="row g-3">
+            <div class="col-md-6">
+              {{ form.frequencia.label_tag }}
+              {{ form.frequencia }}
+              {{ form.frequencia.errors }}
+            </div>
+            <div class="col-md-6">
+              {{ form.horario.label_tag }}
+              {{ form.horario }}
+              {{ form.horario.errors }}
+            </div>
+            <div class="col-md-6">
+              {{ form.dia_semana.label_tag }}
+              {{ form.dia_semana }}
+              {{ form.dia_semana.errors }}
+            </div>
+            <div class="col-md-6">
+              {{ form.dia_mes.label_tag }}
+              {{ form.dia_mes }}
+              {{ form.dia_mes.errors }}
+            </div>
+          </div>
+
+          <div class="mt-3">
+            {{ form.destinatarios.label_tag }}
+            {{ form.destinatarios }}
+            {{ form.destinatarios.errors }}
+          </div>
+
+          <div class="mt-4">
+            <div class="section-kicker mb-2">Conteudo</div>
+            <div class="report-section-grid">
+              <label class="form-check">{{ form.incluir_estoque }} <span>Estoque</span></label>
+              <label class="form-check">{{ form.incluir_sla }} <span>SLA</span></label>
+              <label class="form-check">{{ form.incluir_garantias }} <span>Garantias</span></label>
+              <label class="form-check">{{ form.incluir_substituicoes }} <span>Substituicoes</span></label>
+              <label class="form-check">{{ form.incluir_ativos_offline }} <span>Ativos offline</span></label>
+            </div>
+          </div>
+
+          <div class="form-check mt-3">
+            {{ form.ativo }}
+            <label class="form-check-label" for="{{ form.ativo.id_for_label }}">Agendamento ativo</label>
+          </div>
+
+          <div class="d-flex gap-2 flex-wrap mt-4">
+            <button type="submit" class="btn btn-primary">
+              <i class="fa-solid fa-floppy-disk me-1"></i>{% if editing_report %}Salvar alteracao{% else %}Criar agendamento{% endif %}
+            </button>
+            {% if editing_report %}
+              <a class="btn btn-outline-secondary" href="{% url 'relatorios_agendados' %}">Cancelar</a>
+            {% endif %}
+          </div>
+        </form>
+      </div>
+    </section>
+  </div>
+
+  <div class="col-xl-8">
+    <section class="card app-card h-100" aria-labelledby="scheduled-report-list-title">
+      <div class="card-body p-4">
+        <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap mb-3">
+          <div>
+            <div class="section-kicker">Agenda</div>
+            <h2 class="h5 mb-0" id="scheduled-report-list-title">Relatorios configurados</h2>
+          </div>
+        </div>
+
+        <div class="stack-list app-scroll-area app-scroll-area-lg">
+          {% for item in relatorio_items %}
+            {% with relatorio=item.obj %}
+              <article class="list-card">
+                <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap">
+                  <div>
+                    <strong>{{ relatorio.nome }}</strong>
+                    <div class="small text-muted mt-1">{{ relatorio.agenda_resumo }}</div>
+                    <div class="d-flex gap-2 flex-wrap mt-2">
+                      {% if relatorio.incluir_estoque %}<span class="badge badge-soft">Estoque</span>{% endif %}
+                      {% if relatorio.incluir_sla %}<span class="badge badge-soft">SLA</span>{% endif %}
+                      {% if relatorio.incluir_garantias %}<span class="badge badge-soft">Garantias</span>{% endif %}
+                      {% if relatorio.incluir_substituicoes %}<span class="badge badge-soft">Substituicoes</span>{% endif %}
+                      {% if relatorio.incluir_ativos_offline %}<span class="badge badge-soft">Ativos offline</span>{% endif %}
+                    </div>
+                    <div class="small text-muted mt-2">
+                      {{ item.destinatarios|join:", " }}
+                    </div>
+                    {% if item.ultima_execucao %}
+                      <div class="small text-muted mt-2">
+                        Ultimo envio: {{ item.ultima_execucao.started_at|date:"d/m/Y H:i" }} -
+                        {{ item.ultima_execucao.get_status_display }}
+                      </div>
+                    {% endif %}
+                  </div>
+                  <div class="d-flex align-items-start gap-2 flex-wrap justify-content-end">
+                    {% if relatorio.ativo %}
+                      <span class="status-pill status-pill-success">Ativo</span>
+                    {% else %}
+                      <span class="status-pill status-pill-neutral">Pausado</span>
+                    {% endif %}
+                    <a class="btn btn-sm btn-outline-secondary" href="{% url 'relatorios_agendados' %}?editar={{ relatorio.pk }}">
+                      <i class="fa-solid fa-pen-to-square me-1"></i>Editar
+                    </a>
+                    <form method="post" action="{% url 'executar_relatorio_agendado' relatorio.pk %}">
+                      {% csrf_token %}
+                      <button type="submit" class="btn btn-sm btn-outline-primary">
+                        <i class="fa-solid fa-paper-plane me-1"></i>Executar agora
+                      </button>
+                    </form>
+                    <form method="post" action="{% url 'alternar_relatorio_agendado' relatorio.pk %}">
+                      {% csrf_token %}
+                      <button type="submit" class="btn btn-sm btn-outline-secondary">
+                        {% if relatorio.ativo %}
+                          <i class="fa-solid fa-pause me-1"></i>Pausar
+                        {% else %}
+                          <i class="fa-solid fa-play me-1"></i>Ativar
+                        {% endif %}
+                      </button>
+                    </form>
+                  </div>
+                </div>
+              </article>
+            {% endwith %}
+          {% empty %}
+            <div class="text-muted">Nenhum relatorio agendado.</div>
+          {% endfor %}
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<section class="card app-card" aria-labelledby="scheduled-report-history-title">
+  <div class="card-body p-4">
+    <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap">
+      <div>
+        <div class="section-kicker">Historico</div>
+        <h2 class="h5 mb-0" id="scheduled-report-history-title">Ultimos envios</h2>
+      </div>
+      <span class="badge badge-soft">{{ execucoes|length }} registro(s)</span>
+    </div>
+  </div>
+  <div class="table-responsive app-scroll-area app-scroll-area-lg">
+    <table class="table align-middle mb-0">
+      <thead>
+        <tr>
+          <th>Relatorio</th>
+          <th>Status</th>
+          <th>Destinatarios</th>
+          <th>Inicio</th>
+          <th>Fim</th>
+          <th>Resultado</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for execucao in execucoes %}
+          <tr>
+            <td>{{ execucao.relatorio.nome }}</td>
+            <td>
+              {% if execucao.status == "sucesso" %}
+                <span class="status-pill status-pill-success">Sucesso</span>
+              {% else %}
+                <span class="status-pill status-pill-danger">Falha</span>
+              {% endif %}
+            </td>
+            <td>{{ execucao.destinatarios }}</td>
+            <td>{{ execucao.started_at|date:"d/m/Y H:i" }}</td>
+            <td>{{ execucao.finished_at|date:"d/m/Y H:i"|default:"-" }}</td>
+            <td>
+              {% if execucao.erro %}
+                <span class="text-danger">{{ execucao.erro|truncatechars:120 }}</span>
+              {% else %}
+                <span class="text-muted">{{ execucao.resumo|truncatechars:120 }}</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="6" class="text-center py-4 text-muted">Nenhuma execucao registrada.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

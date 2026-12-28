@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}Agentes Windows | {{ app_name }}{% endblock %}
+{% block content %}
+<section class="hero-surface mb-4">
+  <div class="d-flex justify-content-between align-items-start gap-4 flex-wrap">
+    <div>
+      <div class="hero-kicker"><i class="fa-solid fa-key"></i> Segurança do agente</div>
+      <h1 class="hero-title mb-2">Tokens vinculados a equipamentos.</h1>
+      <p class="hero-text mb-0">Cada instalação do agente Windows deve ter um token próprio e preso ao patrimônio correto.</p>
+    </div>
+    <a class="btn btn-light btn-lg" href="{% url 'criar_agente_monitoramento' %}">
+      <i class="fa-solid fa-plus me-1"></i>Novo agente
+    </a>
+  </div>
+</section>
+
+<section class="card app-card">
+  <div class="table-responsive app-scroll-area app-scroll-area-lg">
+    <table class="table align-middle mb-0">
+      <thead>
+        <tr>
+          <th>Agente</th>
+          <th>Patrimônio vinculado</th>
+          <th>Token</th>
+          <th>Versão</th>
+          <th>Último sinal</th>
+          <th>Status</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for agente in agentes %}
+          <tr>
+            <td>
+              <div class="fw-semibold">{{ agente.nome }}</div>
+              <div class="small text-muted">{{ agente.host_name|default:"Host não informado" }}</div>
+            </td>
+            <td>
+              {% if agente.equipamento_vinculado %}
+                <a href="{% url 'detalhe_equipamento' agente.equipamento_vinculado.id_patrimonio %}">{{ agente.equipamento_vinculado.id_patrimonio }}</a>
+                <div class="small text-muted">{{ agente.equipamento_vinculado.tipo_display }}</div>
+              {% else %}
+                <span class="badge text-bg-danger-subtle text-danger-emphasis">Sem vínculo</span>
+              {% endif %}
+            </td>
+            <td>
+              <code>{{ agente.token_resumo }}</code>
+              {% if agente.signature_required %}
+                <span class="badge text-bg-success-subtle text-success-emphasis d-block mt-1">Requisicoes assinadas</span>
+              {% else %}
+                <span class="badge text-bg-warning-subtle text-warning-emphasis d-block mt-1">Compatibilidade temporaria</span>
+              {% endif %}
+            </td>
+            <td>
+              <div class="fw-semibold">v{{ agente.versao_agente|default:"-" }}</div>
+              {% if agente.atualizacao_pendente %}
+                <span class="badge text-bg-warning-subtle text-warning-emphasis">Atualização pendente</span>
+              {% else %}
+                <span class="badge text-bg-success-subtle text-success-emphasis">Atualizado</span>
+              {% endif %}
+            </td>
+            <td>{{ agente.last_seen_at|date:"d/m/Y H:i:s"|default:"Nunca" }}</td>
+            <td>
+              {% if agente.ativo %}
+                <span class="badge text-bg-success-subtle text-success-emphasis">Ativo</span>
+              {% else %}
+                <span class="badge text-bg-secondary-subtle text-secondary-emphasis">Revogado</span>
+              {% endif %}
+            </td>
+            <td class="text-end">
+              <div class="btn-group btn-group-sm" role="group">
+                <a class="btn btn-outline-warning" href="{% url 'rotacionar_agente_monitoramento' agente.pk %}">
+                  <i class="fa-solid fa-rotate me-1"></i>Rotacionar
+                </a>
+                {% if agente.ativo %}
+                  <a class="btn btn-outline-danger" href="{% url 'revogar_agente_monitoramento' agente.pk %}">
+                    <i class="fa-solid fa-ban me-1"></i>Revogar
+                  </a>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="7" class="text-center py-4 text-muted">Nenhum agente Windows cadastrado.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

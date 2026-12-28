@@ -1,0 +1,206 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Qualidade dos dados | {{ app_name }}{% endblock %}
+{% block content %}
+<section class="hero-surface data-quality-hero mb-4">
+  <div class="d-flex justify-content-between align-items-start gap-4 flex-wrap">
+    <div>
+      <div class="hero-kicker"><i class="fa-solid fa-filter-circle-xmark"></i> Governanca do inventario</div>
+      <h1 class="hero-title mb-2">Qualidade dos dados</h1>
+      <p class="hero-text mb-0">Origem dos lotes, integridade dos arquivos e operacoes de saneamento.</p>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      <a class="btn btn-outline-light btn-lg" href="{% url 'central_conformidade' %}">
+        <i class="fa-solid fa-shield-halved me-1"></i>Conformidade
+      </a>
+      <a class="btn btn-light btn-lg" href="{% url 'equipamentos' %}">
+        <i class="fa-solid fa-boxes-stacked me-1"></i>Equipamentos
+      </a>
+    </div>
+  </div>
+</section>
+
+<section class="compliance-stat-grid mb-4" aria-label="Indicadores de qualidade dos dados">
+  <div class="app-stat"><div class="label">Equipamentos</div><div class="value">{{ total_equipamentos }}</div></div>
+  <div class="app-stat"><div class="label">Com origem rastreada</div><div class="value text-success">{{ total_rastreado }}</div></div>
+  <div class="app-stat"><div class="label">Cadastro individual</div><div class="value">{{ total_sem_origem }}</div></div>
+  <div class="app-stat"><div class="label">Lotes sem classificacao</div><div class="value {% if lotes_pendentes %}text-warning{% endif %}">{{ lotes_pendentes }}</div></div>
+</section>
+
+{% if operacao_ativa %}
+  <section
+    class="alert alert-info app-alert mb-4 data-cleanup-live"
+    data-cleanup-operation
+    data-status-url="{% url 'status_limpeza_dados' operacao_ativa.pk %}"
+  >
+    <div class="d-flex align-items-start gap-3">
+      <span class="spinner-border spinner-border-sm mt-1" aria-hidden="true"></span>
+      <div class="flex-grow-1">
+        <div class="fw-semibold" data-cleanup-title>{{ operacao_ativa.get_status_display }}</div>
+        <div class="small" data-cleanup-message>
+          Lote #{{ operacao_ativa.lote_id }}: {{ operacao_ativa.total_removido }} de {{ operacao_ativa.total_previsto }} equipamentos.
+        </div>
+        <div class="progress mt-2" role="progressbar" aria-label="Progresso da limpeza">
+          <div class="progress-bar" data-cleanup-progress data-progress-value="{{ operacao_ativa.progresso_percentual }}"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+{% endif %}
+
+<div class="data-quality-layout mb-4">
+  <section class="lifecycle-panel" aria-labelledby="data-lots-title">
+    <div class="lifecycle-panel-head">
+      <div>
+        <div class="section-kicker">Fontes cadastradas</div>
+        <h2 class="h5 mb-0" id="data-lots-title">Lotes de importacao</h2>
+      </div>
+      <span class="badge badge-soft">{{ lotes|length }}</span>
+    </div>
+    <div class="list-group list-group-flush data-source-list">
+      {% for item in lotes %}
+        <a class="list-group-item list-group-item-action {% if lote.pk == item.pk %}active{% endif %}"
+           href="?lote={{ item.pk }}">
+          <div class="d-flex justify-content-between gap-3">
+            <div class="min-w-0">
+              <div class="fw-semibold text-truncate">#{{ item.pk }} {{ item.descricao|default:"Importacao sem descricao" }}</div>
+              <div class="small opacity-75">{{ item.created_at|date:"d/m/Y H:i" }} · {{ item.total_rastreado }} rastreados</div>
+            </div>
+            <span class="data-source-dot data-source-dot-{{ item.classificacao }}" title="{{ item.get_classificacao_display }}"></span>
+          </div>
+        </a>
+      {% empty %}
+        <div class="text-center text-muted py-5">Nenhum lote importado.</div>
+      {% endfor %}
+    </div>
+  </section>
+
+  {% if lote %}
+    <section class="lifecycle-panel" aria-labelledby="data-source-title">
+      <div class="lifecycle-panel-head">
+        <div>
+          <div class="section-kicker">Lote #{{ lote.pk }}</div>
+          <h2 class="h5 mb-0" id="data-source-title">{{ lote.descricao|default:"Importacao sem descricao" }}</h2>
+        </div>
+        <span class="status-pill {% if lote.classificacao == 'artificial' %}status-pill-danger{% elif lote.classificacao == 'producao' %}status-pill-success{% else %}status-pill-warning{% endif %}">
+          {{ lote.get_classificacao_display }}
+        </span>
+      </div>
+      <div class="p-4">
+        <dl class="data-source-details mb-4">
+          <div><dt>Arquivo</dt><dd>{{ lote.arquivo.name }}</dd></div>
+          <div><dt>Responsavel</dt><dd>{{ lote.criado_por.nome_completo|default:"-" }}</dd></div>
+          <div><dt>Criados</dt><dd>{{ lote.itens_criados }}</dd></div>
+          <div><dt>Atualizados</dt><dd>{{ lote.itens_atualizados }}</dd></div>
+          <div><dt>Integridade</dt><dd class="{% if integridade.valid %}text-success{% else %}text-danger{% endif %}">{{ integridade.message }}</dd></div>
+          <div><dt>SHA-256</dt><dd><code class="data-hash">{{ lote.arquivo_sha256|default:"Nao registrado" }}</code></dd></div>
+        </dl>
+
+        <form method="post" action="{% url 'classificar_lote_dados' lote.pk %}" class="row g-3 align-items-end">
+          {% csrf_token %}
+          <div class="col-lg-4">
+            {{ classificacao_form.classificacao.label_tag }}
+            {{ classificacao_form.classificacao }}
+          </div>
+          <div class="col-lg-6">
+            {{ classificacao_form.classificacao_justificativa.label_tag }}
+            {{ classificacao_form.classificacao_justificativa }}
+          </div>
+          <div class="col-lg-2">
+            <button class="btn btn-outline-primary w-100" type="submit">
+              <i class="fa-solid fa-floppy-disk me-1"></i>Registrar
+            </button>
+          </div>
+        </form>
+      </div>
+    </section>
+  {% endif %}
+</div>
+
+{% if lote %}
+  <section class="lifecycle-panel mb-4" aria-labelledby="data-impact-title">
+    <div class="lifecycle-panel-head">
+      <div>
+        <div class="section-kicker">Previa protegida</div>
+        <h2 class="h5 mb-0" id="data-impact-title">Impacto do lote</h2>
+      </div>
+      {% if lote.classificacao == 'artificial' and integridade.valid and impacto.equipamentos and not impacto.bloqueios and not operacao_ativa %}
+        <a class="btn btn-danger" href="{% url 'confirmar_limpeza_lote' lote.pk %}">
+          <i class="fa-solid fa-trash-can me-1"></i>Preparar limpeza
+        </a>
+      {% endif %}
+    </div>
+    <div class="data-impact-grid">
+      <div><span>Equipamentos</span><strong>{{ impacto.equipamentos }}</strong></div>
+      <div><span>Movimentacoes</span><strong>{{ impacto.movimentacoes }}</strong></div>
+      <div><span>Alertas derivados</span><strong>{{ impacto.alertas_ciclo_vida }}</strong></div>
+      <div><span>Chamados preservados</span><strong>{{ impacto.chamados }}</strong></div>
+      <div><span>Itens entregues</span><strong>{{ impacto.itens_entregues }}</strong></div>
+      <div><span>Reservas</span><strong>{{ impacto.reservas }}</strong></div>
+      <div><span>Telemetria e agentes</span><strong>{{ impacto.telemetria|add:impacto.agentes }}</strong></div>
+      <div><span>Evidencias bloqueadoras</span><strong class="{% if impacto.bloqueios %}text-danger{% else %}text-success{% endif %}">{{ impacto.bloqueios }}</strong></div>
+    </div>
+    {% if impacto.bloqueios %}
+      <div class="alert alert-danger m-4 mt-0 mb-0">A limpeza esta bloqueada por evidencias operacionais ou imutaveis.</div>
+    {% endif %}
+  </section>
+
+  <section class="lifecycle-panel mb-4" aria-labelledby="data-sample-title">
+    <div class="lifecycle-panel-head">
+      <div>
+        <div class="section-kicker">Amostra da origem</div>
+        <h2 class="h5 mb-0" id="data-sample-title">Primeiros registros rastreados</h2>
+      </div>
+    </div>
+    <div class="table-responsive">
+      <table class="table align-middle mb-0">
+        <thead><tr><th>Patrimonio</th><th>Tipo</th><th>Marca e modelo</th><th>Site</th><th>Status</th></tr></thead>
+        <tbody>
+          {% for item in amostras %}
+            <tr>
+              <td class="fw-semibold">{{ item.id_patrimonio }}</td>
+              <td>{{ item.tipo }}</td>
+              <td>{{ item.marca|default:"-" }} {{ item.modelo|default:"" }}</td>
+              <td>{{ item.site|default:"-" }}</td>
+              <td>{{ item.status }}</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="5" class="text-center text-muted py-4">Nenhum equipamento pendente neste lote.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+{% endif %}
+
+<section class="lifecycle-panel" aria-labelledby="data-history-title">
+  <div class="lifecycle-panel-head">
+    <div>
+      <div class="section-kicker">Rastreabilidade</div>
+      <h2 class="h5 mb-0" id="data-history-title">Historico de saneamento</h2>
+    </div>
+  </div>
+  <div class="table-responsive">
+    <table class="table align-middle mb-0">
+      <thead><tr><th>Data</th><th>Lote</th><th>Status</th><th>Progresso</th><th>Backup</th><th>Administrador</th></tr></thead>
+      <tbody>
+        {% for item in operacoes %}
+          <tr>
+            <td>{{ item.created_at|date:"d/m/Y H:i" }}</td>
+            <td>#{{ item.lote_id }} {{ item.lote.descricao|default:"-" }}</td>
+            <td><span class="status-pill status-pill-{% if item.status == 'concluida' %}success{% elif item.status == 'falhou' %}danger{% else %}warning{% endif %}">{{ item.get_status_display }}</span></td>
+            <td>{{ item.total_removido }} / {{ item.total_previsto }}</td>
+            <td>{{ item.manifesto_backup|default:"-" }}</td>
+            <td>{{ item.solicitado_por.nome_completo|default:"-" }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="6" class="text-center text-muted py-4">Nenhuma operacao executada.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}
+{% block extra_scripts %}
+  <script src="{% static 'js/data-hygiene.js' %}?v={{ static_version }}"></script>
+{% endblock %}

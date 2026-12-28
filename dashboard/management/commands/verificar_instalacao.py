@@ -24,7 +24,7 @@ class Command(BaseCommand):
         avisos = []
 
         self.stdout.write(self.style.MIGRATE_HEADING('Verificacao de ambiente'))
-        self.stdout.write(f'APP_NAME: {getattr(settings, "APP_NAME", "FIAME System")}')
+        self.stdout.write(f'APP_NAME: {getattr(settings, "APP_NAME", "ITAM FIAME")}')
         self.stdout.write(f'DJANGO_ENV: {getattr(settings, "DJANGO_ENV", "development")}')
         self.stdout.write(f'DATABASE_ENGINE: {settings.DATABASES["default"]["ENGINE"]}')
 

@@ -1,6 +1,6 @@
-# FIAME System
+# ITAM FIAME
 
-FIAME System é uma plataforma de gestão de ativos de TI e operações de suporte. O sistema foi desenvolvido em Django e integra controle de equipamentos, chamados, solicitações de acesso, estoque e notificações.
+ITAM FIAME é uma plataforma de gestão de ativos de TI e operações de suporte. O sistema foi desenvolvido em Django e integra controle de equipamentos, chamados, solicitações de acesso, estoque e notificações.
 
 ## Visão geral
 
@@ -93,8 +93,8 @@ python -m ruff check .
 ```
 
 3. Configure o arquivo `.env` com variáveis de ambiente, se desejar.
-   - `APP_NAME=FIAME System`
-   - `APP_SHORT_NAME=FIAME`
+   - `APP_NAME=ITAM FIAME`
+   - `APP_SHORT_NAME=ITAM FIAME`
    - `DJANGO_ENV=development` ou `production`
    - `SITE_URL=https://seu-dominio`
    - `SECRET_KEY=...`

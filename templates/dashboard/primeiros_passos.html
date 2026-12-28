@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}Primeiros passos | {{ app_name }}{% endblock %}
+{% block content %}
+<section class="hero-surface onboarding-hero mb-4">
+  <div class="d-flex justify-content-between align-items-start gap-4 flex-wrap">
+    <div>
+      <div class="hero-kicker"><i class="fa-solid fa-list-check"></i> Administracao</div>
+      <h1 class="hero-title mb-2">Primeiros passos do ITAM FIAME</h1>
+      <p class="hero-text mb-0">Uma leitura objetiva do que ja esta pronto e do que ainda precisa de atencao para operar com padrao profissional.</p>
+      <div class="hero-chip-row">
+        <span class="status-pill status-pill-dark"><i class="fa-solid fa-check"></i> {{ completed_steps }}/{{ total_steps }} blocos prontos</span>
+        <span class="status-pill status-pill-dark"><i class="fa-solid fa-chart-line"></i> {{ readiness_percent }}% de maturidade</span>
+      </div>
+    </div>
+    <a class="btn btn-light btn-lg" href="{% if next_step %}{{ next_step.url }}{% else %}{% url 'dashboard' %}{% endif %}">
+      <i class="fa-solid fa-arrow-right me-1"></i>{% if next_step %}{{ next_step.action }}{% else %}Abrir dashboard{% endif %}
+    </a>
+  </div>
+</section>
+
+<section class="onboarding-score mb-4" aria-labelledby="onboarding-score-title">
+  <div class="onboarding-score-ring" style="--score: {{ readiness_percent }}%">
+    <span>{{ readiness_percent }}%</span>
+  </div>
+  <div class="onboarding-score-copy">
+    <div class="section-kicker mb-2">Implantacao</div>
+    <h2 class="h4 mb-2" id="onboarding-score-title">
+      {% if next_step %}Proximo ajuste: {{ next_step.title }}{% else %}Base operacional pronta{% endif %}
+    </h2>
+    <p class="text-muted mb-0">
+      {% if next_step %}
+        {{ next_step.summary }}
+      {% else %}
+        O sistema esta com os principais blocos administrativos configurados e rastreaveis.
+      {% endif %}
+    </p>
+  </div>
+  <div class="onboarding-score-metrics">
+    {% for card in summary_cards %}
+      <article>
+        <i class="fa-solid {{ card.icon }}"></i>
+        <strong>{{ card.value }}</strong>
+        <span>{{ card.label }}</span>
+      </article>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="onboarding-grid" aria-label="Checklist de configuracao">
+  {% for step in steps %}
+    <article class="onboarding-step {% if step.done %}onboarding-step-done{% else %}onboarding-step-open{% endif %}">
+      <div class="onboarding-step-head">
+        <div class="onboarding-step-icon"><i class="fa-solid {{ step.icon }}"></i></div>
+        <span class="onboarding-step-status">
+          {% if step.done %}
+            <i class="fa-solid fa-circle-check"></i> Pronto
+          {% else %}
+            <i class="fa-solid fa-triangle-exclamation"></i> Atencao
+          {% endif %}
+        </span>
+      </div>
+      <h2>{{ step.title }}</h2>
+      <p>{{ step.summary }}</p>
+      <div class="onboarding-step-footer">
+        <div>
+          <strong>{{ step.metric }}</strong>
+          <span>{{ step.detail }}</span>
+        </div>
+        <a class="btn btn-sm {% if step.done %}btn-outline-secondary{% else %}btn-primary{% endif %}" href="{{ step.url }}">
+          {{ step.action }}
+        </a>
+      </div>
+    </article>
+  {% endfor %}
+</section>
+{% endblock %}

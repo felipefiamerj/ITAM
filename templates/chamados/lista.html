@@ -110,6 +110,12 @@
 <div class="card app-card mb-4">
   <div class="card-body">
     <form class="row g-3" method="get">
+      {% if prioridade %}<input type="hidden" name="prioridade" value="{{ prioridade }}">{% endif %}
+      {% if tipo %}<input type="hidden" name="tipo" value="{{ tipo }}">{% endif %}
+      {% if site %}<input type="hidden" name="site" value="{{ site }}">{% endif %}
+      {% if setor %}<input type="hidden" name="setor" value="{{ setor }}">{% endif %}
+      {% if data_inicio %}<input type="hidden" name="data_inicio" value="{{ data_inicio|date:'Y-m-d' }}">{% endif %}
+      {% if data_fim %}<input type="hidden" name="data_fim" value="{{ data_fim|date:'Y-m-d' }}">{% endif %}
       <div class="col-lg-7">
         <label class="form-label">Buscar</label>
         <input class="form-control" type="text" name="q" value="{{ q }}" placeholder="Título, descrição, colaborador, itens, patrimônio ou matrícula">

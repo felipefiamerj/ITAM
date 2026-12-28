@@ -34,6 +34,18 @@ def _navigation_items(user):
         'registrar_movimentacao',
         'importar_equipamentos_csv',
         'lifecycle_dashboard',
+        'central_conformidade',
+        'plano_acao_conformidade',
+        'passaporte_equipamento',
+        'emitir_versao_passaporte',
+        'exportar_passaporte_json',
+        'campanhas_inventario_fisico',
+        'criar_campanha_inventario_fisico',
+        'detalhe_campanha_inventario_fisico',
+        'agentes_monitoramento',
+        'criar_agente_monitoramento',
+        'rotacionar_agente_monitoramento',
+        'revogar_agente_monitoramento',
     )
     termos = _nav_item(
         'Termos digitais',
@@ -49,7 +61,20 @@ def _navigation_items(user):
     )
     estoque = _nav_item('Estoque', 'estoque', 'estoque', 'reserva_inteligente_estoque')
     relatorios = _nav_item('Relatórios', 'relatorios')
-    copiloto_ia = _nav_item('Copiloto de IA', 'ia', 'ia', 'ia_monitoramento')
+    jornadas = _nav_item(
+        'Jornadas',
+        'lista_jornadas',
+        'lista_jornadas',
+        'criar_jornada',
+        'detalhe_jornada',
+        'concluir_jornada',
+        'cancelar_jornada',
+        'lista_kits_jornada',
+        'criar_kit_jornada',
+        'editar_kit_jornada',
+    )
+    decision_center = _nav_item('Central de decisao', 'decision_center', 'decision_center')
+    prioridades_operacionais = _nav_item('Prioridades', 'ia', 'ia', 'ia_monitoramento')
 
     if user.is_solicitante:
         return (
@@ -59,13 +84,15 @@ def _navigation_items(user):
 
     itens_operacionais = (
         fila_operacional,
+        jornadas,
         indicadores,
         equipamentos,
         chamados,
         termos,
         estoque,
         relatorios,
-        copiloto_ia,
+        decision_center,
+        prioridades_operacionais,
     )
     if user.is_admin:
         return (_nav_item('Dashboard', 'dashboard'),) + itens_operacionais
@@ -73,20 +100,21 @@ def _navigation_items(user):
         return (
             estoque,
             fila_operacional,
+            jornadas,
             indicadores,
             chamados,
             termos,
             equipamentos,
             relatorios,
-            copiloto_ia,
+            prioridades_operacionais,
         )
     return itens_operacionais
 
 
 def site_context(request):
     return {
-        'app_name': getattr(settings, 'APP_NAME', 'FIAME System'),
-        'app_short_name': getattr(settings, 'APP_SHORT_NAME', 'FIAME'),
+        'app_name': getattr(settings, 'APP_NAME', 'ITAM FIAME'),
+        'app_short_name': getattr(settings, 'APP_SHORT_NAME', 'ITAM FIAME'),
         'static_version': getattr(settings, 'APP_STATIC_VERSION', '20260731'),
         'support_email': getattr(settings, 'DEFAULT_FROM_EMAIL', ''),
         'site_url': getattr(settings, 'SITE_URL', ''),

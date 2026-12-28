@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+{% block title %}Seguranca {{ equipamento.id_patrimonio }} | {{ app_name }}{% endblock %}
+{% block content %}
+<section class="hero-surface endpoint-detail-hero mb-4">
+  <div class="d-flex justify-content-between align-items-start gap-4 flex-wrap">
+    <div>
+      <div class="hero-kicker"><i class="fa-solid fa-laptop-file"></i> Diagnostico do endpoint</div>
+      <h1 class="hero-title mb-2">{{ equipamento.id_patrimonio }}</h1>
+      <div class="d-flex gap-2 align-items-center flex-wrap">
+        <span class="status-pill status-pill-dark">{{ equipamento.tipo_display }}</span>
+        <span class="status-pill status-pill-dark">{{ status.label }}</span>
+        <span class="status-pill status-pill-dark">{{ software_total }} software(s)</span>
+      </div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      <a class="btn btn-outline-light btn-lg" href="{% url 'central_licencas_software' %}">
+        <i class="fa-solid fa-file-contract me-1"></i>Licencas
+      </a>
+      <a class="btn btn-outline-light btn-lg" href="{% url 'detalhe_equipamento' equipamento.id_patrimonio %}">
+        <i class="fa-solid fa-box me-1"></i>Cadastro do ativo
+      </a>
+      <a class="btn btn-light btn-lg" href="{% url 'central_seguranca_endpoints' %}">
+        <i class="fa-solid fa-arrow-left me-1"></i>Central
+      </a>
+    </div>
+  </div>
+</section>
+
+{% if findings %}
+<section class="endpoint-action-panel mb-4" aria-labelledby="endpoint-actions-title">
+  <div class="endpoint-action-heading">
+    <div>
+      <div class="section-kicker">Atencao necessaria</div>
+      <h2 class="h5 mb-0" id="endpoint-actions-title">{{ findings|length }} pendencia(s) explicada(s)</h2>
+    </div>
+  </div>
+  <div class="endpoint-action-list">
+    {% for finding in findings %}
+      <article class="endpoint-action-item endpoint-action-{{ finding.severidade }}">
+        <i class="fa-solid {% if finding.severidade == 'critical' %}fa-circle-exclamation{% else %}fa-triangle-exclamation{% endif %}"></i>
+        <div>
+          <div class="d-flex justify-content-between gap-3 flex-wrap">
+            <strong>{{ finding.titulo }}</strong>
+            <span class="health-status health-status-{{ finding.severidade }}"><span></span>{{ finding.get_severidade_display }}</span>
+          </div>
+          <p><b>Motivo:</b> {{ finding.motivo }}</p>
+          <p class="mb-0"><b>Proxima acao:</b> {{ finding.acao_recomendada }}</p>
+        </div>
+      </article>
+    {% endfor %}
+  </div>
+</section>
+{% else %}
+<section class="endpoint-all-clear mb-4">
+  <i class="fa-solid fa-shield-circle-check"></i>
+  <div><strong>Nenhuma pendencia ativa</strong><span>O equipamento atende aos criterios configurados.</span></div>
+</section>
+{% endif %}
+
+<section class="endpoint-posture-grid mb-4" aria-label="Protecao do equipamento">
+  <article class="endpoint-posture-item">
+    <span><i class="fa-brands fa-windows"></i></span>
+    <div><small>Windows</small><strong>{{ posture.os_nome|default:"Nao verificado" }}</strong><em>Build {{ posture.os_build|default:"-" }}</em></div>
+  </article>
+  <article class="endpoint-posture-item">
+    <span><i class="fa-solid fa-shield-virus"></i></span>
+    <div><small>Antivirus</small><strong>{{ posture.get_antivirus_status_display|default:"Nao verificado" }}</strong><em>{% if posture.antivirus_produtos %}{{ posture.antivirus_produtos.0.name }}{% else %}Produto nao identificado{% endif %}</em></div>
+  </article>
+  <article class="endpoint-posture-item">
+    <span><i class="fa-solid fa-lock"></i></span>
+    <div><small>BitLocker</small><strong>{{ posture.get_bitlocker_status_display|default:"Nao verificado" }}</strong><em>{% if posture.bitlocker_percentual != None %}{{ posture.bitlocker_percentual }}% criptografado{% else %}Percentual nao informado{% endif %}</em></div>
+  </article>
+  <article class="endpoint-posture-item">
+    <span><i class="fa-solid fa-arrows-rotate"></i></span>
+    <div><small>Windows Update</small>{% if posture %}<strong>{% if posture.atualizacoes_pendentes != None %}{{ posture.atualizacoes_pendentes }} pendente(s){% else %}Nao verificado{% endif %}</strong><em>{% if posture.reinicializacao_pendente %}Reinicializacao necessaria{% else %}Sem reinicio pendente{% endif %}</em>{% else %}<strong>Nao verificado</strong><em>Aguardando coleta do agente</em>{% endif %}</div>
+  </article>
+</section>
+
+<section class="card app-card mb-4" aria-labelledby="collectors-title">
+  <div class="card-body px-4 pt-4 pb-3 d-flex justify-content-between align-items-start gap-3 flex-wrap">
+    <div><div class="section-kicker">Qualidade da coleta</div><h2 class="h5 mb-0" id="collectors-title">O que o agente conseguiu verificar</h2></div>
+    <span class="text-muted small">Coleta completa: {{ posture.coletado_em|date:"d/m/Y H:i:s"|default:"Nunca" }}</span>
+  </div>
+  <div class="endpoint-collector-grid">
+    {% for collector in collectors %}
+      <div class="endpoint-collector-item">
+        <i class="fa-solid {{ collector.icon }}"></i>
+        <div><strong>{{ collector.label }}</strong><small>{{ collector.message|default:collector.status_label }}</small></div>
+        <span class="health-status health-status-{{ collector.status }}"><span></span>{{ collector.status_label }}</span>
+      </div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="card app-card mb-4" aria-labelledby="software-title">
+  <div class="card-body endpoint-toolbar">
+    <div><div class="section-kicker">Inventario automatico</div><h2 class="h5 mb-0" id="software-title">Softwares instalados</h2></div>
+    <form method="get" class="endpoint-search-form">
+      <div class="input-group"><span class="input-group-text"><i class="fa-solid fa-magnifying-glass"></i></span><input class="form-control" type="search" name="software" value="{{ software_query }}" placeholder="Nome, versao ou fornecedor"><button class="btn btn-primary" type="submit">Buscar</button></div>
+    </form>
+  </div>
+  <div class="endpoint-license-strip" aria-label="Resumo de licenciamento do inventario">
+    <div><small>Candidatos</small><strong>{{ license_inventory_counters.license_candidate }}</strong></div>
+    <div><small>Ja controlados</small><strong>{{ license_inventory_counters.controlled }}</strong></div>
+    <div><small>Risco</small><strong>{{ license_inventory_counters.compliance_risk }}</strong></div>
+    <div><small>Tecnicos</small><strong>{{ license_inventory_counters.technical_component }}</strong></div>
+    <div><small>Gratuitos</small><strong>{{ license_inventory_counters.free_or_open }}</strong></div>
+    <div><small>Revisar</small><strong>{{ license_inventory_counters.review_needed }}</strong></div>
+  </div>
+  <div class="table-responsive app-scroll-area app-scroll-area-lg">
+    <table class="table align-middle mb-0 endpoint-table">
+      <thead><tr><th>Software</th><th>Versao</th><th>Fornecedor</th><th>Seguranca</th><th>Licenciamento</th><th>Proxima acao</th><th>Primeira deteccao</th></tr></thead>
+      <tbody>
+        {% for row in software_page %}
+          <tr>
+            <td data-label="Software"><strong>{{ row.software.nome }}</strong></td>
+            <td data-label="Versao">{{ row.software.versao|default:"-" }}</td>
+            <td data-label="Fornecedor">{{ row.software.fornecedor|default:"-" }}</td>
+            <td data-label="Seguranca"><span class="health-status health-status-{{ row.classification.status }}"><span></span>{{ row.classification.label }}</span></td>
+            <td data-label="Licenciamento">
+              <span class="health-status health-status-{{ row.licensing.status }}"><span></span>{{ row.licensing.label }}</span>
+              <small class="d-block text-muted mt-1">{{ row.licensing.reason }}</small>
+              {% if row.licensing.produto %}<a class="small fw-semibold" href="{% url 'detalhe_produto_licenca' row.licensing.produto.pk %}">Abrir {{ row.licensing.produto.nome }}</a>{% endif %}
+            </td>
+            <td data-label="Proxima acao">
+              <small class="d-block text-muted mb-2">{{ row.licensing.action }}</small>
+              {% if request.user.is_admin and row.licensing.key == 'license_candidate' %}
+                <form method="post" action="{% url 'criar_produto_licenca_por_software' row.software.pk %}" class="endpoint-license-action">
+                  {% csrf_token %}
+                  <button class="btn btn-sm btn-primary" type="submit"><i class="fa-solid fa-file-circle-plus me-1"></i>Controlar licenca</button>
+                </form>
+              {% endif %}
+            </td>
+            <td data-label="Primeira deteccao">{{ row.software.visto_primeiro_em|date:"d/m/Y H:i" }}</td>
+          </tr>
+        {% empty %}<tr><td colspan="7" class="text-center py-5 text-muted">Nenhum software recebido do agente.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if software_page.paginator.num_pages > 1 %}
+    <div class="card-body border-top d-flex justify-content-between align-items-center">
+      <span class="small text-muted">Pagina {{ software_page.number }} de {{ software_page.paginator.num_pages }}</span>
+      <div class="btn-group">
+        {% if software_page.has_previous %}<a class="btn btn-sm btn-outline-primary" href="?software={{ software_query|urlencode }}&page={{ software_page.previous_page_number }}"><i class="fa-solid fa-chevron-left"></i></a>{% endif %}
+        {% if software_page.has_next %}<a class="btn btn-sm btn-outline-primary" href="?software={{ software_query|urlencode }}&page={{ software_page.next_page_number }}"><i class="fa-solid fa-chevron-right"></i></a>{% endif %}
+      </div>
+    </div>
+  {% endif %}
+</section>
+
+<section class="card app-card" aria-labelledby="software-history-title">
+  <div class="card-body px-4 pt-4 pb-3"><div class="section-kicker">Historico imutavel</div><h2 class="h5 mb-0" id="software-history-title">Instalacoes, atualizacoes e remocoes</h2></div>
+  <div class="table-responsive">
+    <table class="table align-middle mb-0"><thead><tr><th>Data detectada</th><th>Evento</th><th>Software</th><th>Versao anterior</th><th>Versao atual</th></tr></thead><tbody>
+      {% for event in software_events %}<tr><td>{{ event.detectado_em|date:"d/m/Y H:i" }}</td><td>{{ event.get_tipo_display }}</td><td>{{ event.nome }}</td><td>{{ event.versao_anterior|default:"-" }}</td><td>{{ event.versao_atual|default:"-" }}</td></tr>
+      {% empty %}<tr><td colspan="5" class="text-center py-4 text-muted">Nenhuma mudanca detectada depois do primeiro inventario.</td></tr>{% endfor %}
+    </tbody></table>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Cancelar jornada | {{ app_name }}{% endblock %}
+{% block content %}
+<section class="page-heading mb-4"><div><div class="section-kicker">Ação crítica</div><h1 class="page-title mb-2">Cancelar jornada</h1><p class="page-subtitle mb-0">{{ jornada.tipo_label }} · {{ jornada.colaborador.nome_completo }}</p></div><a class="btn btn-outline-secondary" href="{% url 'detalhe_jornada' jornada.pk %}"><i class="fa-solid fa-arrow-left me-1"></i>Voltar</a></section>
+<form method="post" class="critical-action-panel">
+  {% csrf_token %}
+  <div class="critical-action-icon"><i class="fa-solid fa-ban"></i></div>
+  <div class="critical-action-copy">
+    <div class="section-kicker">Cancelamento auditado</div><h2 class="h4 mb-2">Cancelar a jornada e o chamado vinculado</h2><p class="text-muted">Reservas ainda ativas serão liberadas. Jornadas com chamado já encerrado não podem ser canceladas.</p>
+    {% if cancel_form.non_field_errors %}<div class="alert alert-danger">{{ cancel_form.non_field_errors }}</div>{% endif %}
+    {% if security_form.non_field_errors %}<div class="alert alert-danger">{{ security_form.non_field_errors }}</div>{% endif %}
+    <div class="row g-3">
+      <div class="col-12"><label class="form-label" for="{{ cancel_form.motivo.id_for_label }}">{{ cancel_form.motivo.label }}</label>{{ cancel_form.motivo }}{{ cancel_form.motivo.errors }}</div>
+      <div class="col-md-6"><label class="form-label" for="{{ cancel_form.confirmacao.id_for_label }}">Digite CANCELAR</label>{{ cancel_form.confirmacao }}{{ cancel_form.confirmacao.errors }}</div>
+      <div class="col-md-6"><label class="form-label" for="{{ security_form.current_password.id_for_label }}">{{ security_form.current_password.label }}</label>{{ security_form.current_password }}{{ security_form.current_password.errors }}</div>
+      <div class="col-md-6"><label class="form-label" for="{{ security_form.two_factor_code.id_for_label }}">{{ security_form.two_factor_code.label }}</label>{{ security_form.two_factor_code }}{{ security_form.two_factor_code.errors }}</div>
+    </div>
+    <div class="d-flex justify-content-end gap-2 mt-4"><a class="btn btn-outline-secondary" href="{% url 'detalhe_jornada' jornada.pk %}">Manter jornada</a><button class="btn btn-danger" type="submit"><i class="fa-solid fa-ban me-1"></i>Confirmar cancelamento</button></div>
+  </div>
+</form>
+{% endblock %}
